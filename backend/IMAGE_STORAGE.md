@@ -17,6 +17,8 @@ supported and are stored as URLs; remote images are not downloaded.
   signature, supported type (PNG, JPEG, GIF, WEBP), and decoded size (at most 5 MiB),
   then writes the file before saving its ID in MongoDB. No new dependencies or
   separate upload request are required.
+  The actual file signature determines the stored extension and served MIME type;
+  mislabeled supported images are normalized without changing their bytes.
 - JSON responses contain the stored image ID. The frontend resolves it to
   `GET /api/images/{id}` for display. That public endpoint returns the image bytes
   with the appropriate content type and a one-year immutable cache policy. A
@@ -45,8 +47,12 @@ npm run migrate:images
 
 The command processes novels, poems, profile pictures, and About images. It writes
 each file before replacing the Base64 value in its document. It is safe to rerun:
-already migrated IDs and external URLs are skipped. If a write fails, it stops
-with a nonzero exit code and retains the original data for that failed document.
+already migrated IDs and external URLs are skipped. Unsupported or damaged image
+values are reported with their model, document ID, and field, and are left in
+MongoDB while other images continue migrating. The command exits with a nonzero
+status if any image needs attention; replace the reported images in the dashboard
+and rerun. Database or filesystem write errors stop the migration immediately,
+identify the affected record, and retain its original database value.
 Old embedded images continue to display even before migration.
 
 ## Deployment and backup

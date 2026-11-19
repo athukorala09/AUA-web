@@ -4,16 +4,27 @@ const path = require("node:path");
 
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const IMAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(png|jpg|gif|webp)$/;
-const MIME_EXTENSIONS = {
-  "image/png": "png",
-  "image/jpeg": "jpg",
-  "image/jpg": "jpg",
-  "image/gif": "gif",
-  "image/webp": "webp",
-};
 
 const invalidImage = (message = "Invalid image. Choose a PNG, JPG, GIF, or WEBP image.") =>
   Object.assign(new Error(message), { status: 400 });
+
+function detectImageType(buffer) {
+  // Match supported image signatures rather than trusting a legacy MIME label.
+  // https://mimesniff.spec.whatwg.org/#matching-an-image-type-pattern
+  if (buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
+    return { extension: "png", mime: "image/png" };
+  }
+  if (buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff) {
+    return { extension: "jpg", mime: "image/jpeg" };
+  }
+  if (["GIF87a", "GIF89a"].includes(buffer.toString("latin1", 0, 6))) {
+    return { extension: "gif", mime: "image/gif" };
+  }
+  if (buffer.toString("latin1", 0, 4) === "RIFF" && buffer.toString("latin1", 8, 14) === "WEBPVP") {
+    return { extension: "webp", mime: "image/webp" };
+  }
+  throw invalidImage("Image data is not a supported PNG, JPG, GIF, or WEBP file. It may be damaged or use an unsupported format.");
+}
 
 function parseDataUrl(value) {
   const match = /^data:(image\/(?:png|jpe?g|gif|webp));base64,([A-Za-z0-9+/]+={0,2})$/.exec(value);
@@ -25,15 +36,7 @@ function parseDataUrl(value) {
   if (!buffer.length || buffer.length > MAX_IMAGE_SIZE || buffer.toString("base64") !== match[2]) {
     throw invalidImage();
   }
-  const extension = MIME_EXTENSIONS[match[1]];
-  const valid = {
-    png: buffer.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
-    jpg: buffer[0] === 0xff && buffer[1] === 0xd8 && buffer[2] === 0xff,
-    gif: ["GIF87a", "GIF89a"].includes(buffer.toString("ascii", 0, 6)),
-    webp: buffer.toString("ascii", 0, 4) === "RIFF" && buffer.toString("ascii", 8, 12) === "WEBP",
-  }[extension];
-  if (!valid) throw invalidImage("Image contents do not match its file type.");
-  return { buffer, extension, mime: match[1] === "image/jpg" ? "image/jpeg" : match[1] };
+  return { buffer, ...detectImageType(buffer) };
 }
 
 function isExternalImage(value) {

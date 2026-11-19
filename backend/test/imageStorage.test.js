@@ -7,7 +7,8 @@ const express = require("express");
 const Novel = require("../models/Novel");
 const Poem = require("../models/Poem");
 const Admin = require("../models/Admin");
-const { createImageStorage, MAX_IMAGE_SIZE } = require("../services/imageStorage");
+const { createImageStorage, MAX_IMAGE_SIZE, parseDataUrl } = require("../services/imageStorage");
+const { migrateImageDocuments } = require("../scripts/migrateImages");
 const { saveImageDocument, removeImage } = require("../services/imageDocuments");
 const { createImageRouter, sendImage } = require("../routes/imageRoutes");
 
@@ -109,7 +110,8 @@ test("rejects malformed, oversized, unsafe images and other documents' IDs", asy
   const other = await storage.prepare(IMAGE);
   for (const value of [
     null, {}, "../secrets", "javascript:alert(1)", "data:image/svg+xml;base64,PHN2Zz4=",
-    "data:image/png;base64,aaaa", IMAGE.replace("image/png", "image/jpeg"),
+    "data:image/png;base64,aaaa",
+    `data:image/jpeg;base64,${Buffer.from('<html>Not an image</html>').toString('base64')}`,
     `data:image/png;base64,${Buffer.alloc(MAX_IMAGE_SIZE + 1).toString("base64")}`,
     other.value,
   ]) {
@@ -120,6 +122,63 @@ test("rejects malformed, oversized, unsafe images and other documents' IDs", asy
   assert.deepEqual(await fs.readdir(storage.directory), [other.value]);
 });
 
+test("mislabeled legacy images use the detected MIME type and file extension", async (t) => {
+  const storage = await temporaryStorage(t);
+  const mislabeled = IMAGE.replace("image/png", "image/jpeg");
+  const parsed = parseDataUrl(mislabeled);
+  assert.equal(parsed.mime, "image/png");
+  const document = documentWithLocalSave(Novel, { coverImage: mislabeled });
+  await saveImageDocument(document, { coverImage: mislabeled }, "coverImage", storage);
+  assert.match(document.persisted.coverImage, /\.png$/);
+  assert.deepEqual(await fs.readFile(storage.getPath(document.coverImage)), bytes);
+});
+
+test("migration reports unsupported images, preserves them, and continues with other fields and records", async (t) => {
+  const storage = await temporaryStorage(t);
+  const damaged = 'data:image/png;base64,YmFkIGltYWdl';
+  const first = documentWithLocalSave(Admin, {
+    profilePicture: damaged,
+    aboutStoryImage: IMAGE.replace("image/png", "image/jpeg"),
+  });
+  const second = documentWithLocalSave(Admin, { profilePicture: IMAGE });
+  const records = [first, second];
+  const models = [[{
+    modelName: "Admin",
+    find: () => ({ cursor: async function* () { yield* records; } }),
+  }, ["profilePicture", "aboutStoryImage"]]];
+  const logs = [];
+  const logger = { log: (message) => logs.push(message), error: (message) => logs.push(message) };
+  const result = await migrateImageDocuments(models, { imageStorage: storage, logger });
+  assert.equal(result.migrated, 2);
+  assert.equal(result.failed.length, 1);
+  assert.equal(result.failed[0].id, String(first._id));
+  assert.equal(result.failed[0].field, "profilePicture");
+  assert.equal(first.persisted.profilePicture, damaged);
+  assert.match(first.persisted.aboutStoryImage, /\.png$/);
+  assert.match(second.persisted.profilePicture, /\.png$/);
+  assert.ok(logs.some((message) => message.includes(`Skipped Admin ${first._id} profilePicture`)));
+  const ids = await fs.readdir(storage.directory);
+  assert.equal(ids.length, 2);
+  const repeated = await migrateImageDocuments(models, { imageStorage: storage, logger });
+  assert.equal(repeated.migrated, 0);
+  assert.equal(repeated.failed.length, 1);
+  assert.deepEqual(await fs.readdir(storage.directory), ids);
+});
+
+test("migration identifies the record and stops on database write failures", async (t) => {
+  const storage = await temporaryStorage(t);
+  const document = documentWithLocalSave(Novel, { coverImage: IMAGE });
+  document.save = async () => { throw new Error("Database write failed"); };
+  const models = [[{
+    modelName: "Novel",
+    find: () => ({ cursor: async function* () { yield document; } }),
+  }, ["coverImage"]]];
+  await assert.rejects(migrateImageDocuments(models, { imageStorage: storage }), {
+    message: `Unable to migrate Novel ${document._id} coverImage: Database write failed`,
+  });
+  assert.deepEqual(await fs.readdir(storage.directory), []);
+});
+
 test("HTTP image serving returns bytes, caches unique IDs, and rejects invalid or missing files", async (t) => {
   const storage = await temporaryStorage(t);
   const image = await storage.prepare(IMAGE);
@@ -127,6 +186,7 @@ test("HTTP image serving returns bytes, caches unique IDs, and rejects invalid o
   app.use("/api/images", createImageRouter(storage));
   app.get("/cover", (_req, res) => sendImage(res, image.value));
   app.get("/legacy", (_req, res) => sendImage(res, IMAGE));
+  app.get("/legacy-mislabeled", (_req, res) => sendImage(res, IMAGE.replace("image/png", "image/jpeg")));
   app.get("/external", (_req, res) => sendImage(res, "https://example.test/image.jpg"));
   const server = app.listen(0, "127.0.0.1");
   t.after(() => new Promise((resolve) => server.close(resolve)));
@@ -147,6 +207,9 @@ test("HTTP image serving returns bytes, caches unique IDs, and rejects invalid o
   assert.equal(redirect.headers.get("cache-control"), "no-cache");
   const legacy = await fetch(`${base}/legacy`);
   assert.deepEqual(Buffer.from(await legacy.arrayBuffer()), bytes);
+  const mislabeled = await fetch(`${base}/legacy-mislabeled`);
+  assert.equal(mislabeled.headers.get("content-type"), "image/png");
+  assert.deepEqual(Buffer.from(await mislabeled.arrayBuffer()), bytes);
   const external = await fetch(`${base}/external`, { redirect: "manual" });
   assert.equal(external.headers.get("location"), "https://example.test/image.jpg");
 });
