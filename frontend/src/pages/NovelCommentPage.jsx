@@ -144,7 +144,7 @@ function NovelCommentPage() {
                 <MessageCircle size={19} />
               </span>
               <h2 className="text-xl font-bold text-slate-800 sm:text-2xl">
-                {comments.length} {comments.length === 1 ? "Comment" : "Comments"}
+                Comments
               </h2>
             </div>
 

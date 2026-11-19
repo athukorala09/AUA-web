@@ -15,7 +15,13 @@ import {
 } from "lucide-react";
 
 import Footer from "../components/Footer";
-import { getPoem, getPoemImageUrl, getPoemPreviews } from "../api/adminApi";
+import {
+  getPoem,
+  getPoemImageUrl,
+  getPoemPreviews,
+  getReactions,
+  setReaction,
+} from "../api/adminApi";
 
 const POEM_CATEGORIES = [
   "Love",
@@ -27,7 +33,8 @@ const POEM_CATEGORIES = [
   "Adviceable",
 ];
 
-const REACTION_STORAGE_KEY = "aua-poem-reactions";
+const REACTION_CLIENT_KEY = "aua-reaction-client-id";
+const DARK_MODE_STORAGE_KEY = "aua-dark-mode";
 
 const REACTIONS = [
   { id: "heart", label: "Like", Icon: Heart },
@@ -36,13 +43,39 @@ const REACTIONS = [
   { id: "sparkles", label: "Inspired", Icon: Sparkles },
 ];
 
-const readReactions = () => {
+const getClientId = () => {
   try {
-    const stored = JSON.parse(localStorage.getItem(REACTION_STORAGE_KEY) || "{}");
-    return stored && typeof stored === "object" ? stored : {};
+    const existing = localStorage.getItem(REACTION_CLIENT_KEY);
+
+    if (existing) return existing;
+
+    const created =
+      globalThis.crypto?.randomUUID?.() ||
+      `client-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    localStorage.setItem(REACTION_CLIENT_KEY, created);
+    return created;
   } catch {
-    return {};
+    return `client-${Date.now()}`;
   }
+};
+
+const readDarkMode = () => {
+  try {
+    return localStorage.getItem(DARK_MODE_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+};
+
+const saveDarkMode = (enabled) => {
+  try {
+    localStorage.setItem(DARK_MODE_STORAGE_KEY, String(enabled));
+  } catch {
+    return false;
+  }
+
+  return true;
 };
 
 const getPreview = (content) =>
@@ -52,25 +85,6 @@ const getPreview = (content) =>
     .filter(Boolean)
     .slice(0, 2)
     .join("\n");
-
-const formatCommentTime = (value) => {
-  if (!value) return "";
-
-  const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) return "";
-
-  return date.toLocaleDateString(undefined, {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-  });
-};
-
-const latestComments = (comments, limit = 2) =>
-  [...comments]
-    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0))
-    .slice(0, limit);
 
 function Poem() {
   const [poems, setPoems] = useState([]);
@@ -83,8 +97,53 @@ function Poem() {
   const [showAll, setShowAll] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState("");
-  const [reactions, setReactions] = useState(readReactions);
+  const [sortBy, setSortBy] = useState("comments");
+  const [clientId] = useState(getClientId);
+  const [myReactions, setMyReactions] = useState({});
+  const [reactionCounts, setReactionCounts] = useState({});
   const [shareMessage, setShareMessage] = useState("");
+  const [darkMode, setDarkMode] = useState(readDarkMode);
+
+  useEffect(() => {
+    document.body.classList.toggle("dark-mode", darkMode);
+
+    return () => document.body.classList.remove("dark-mode");
+  }, [darkMode]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const data = await getReactions("poems", clientId);
+
+        if (!cancelled) {
+          const counts = data?.counts || {};
+          setReactionCounts(counts);
+          setMyReactions(data?.mine || {});
+          setPoems((current) =>
+            current.map((poem) => ({
+              ...poem,
+              reactionCount: counts[poem._id] || 0,
+            }))
+          );
+          setSelectedPoem((current) =>
+            current
+              ? { ...current, reactionCount: counts[current._id] || 0 }
+              : current
+          );
+        }
+      } catch {
+        return;
+      }
+    };
+
+    load();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [clientId]);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedQuery(query.trim()), 250);
@@ -103,6 +162,7 @@ function Poem() {
         const data = await getPoemPreviews({
           limit: debouncedQuery || selectedCategory ? 0 : 5,
           query: debouncedQuery,
+          sort: sortBy,
         });
 
         if (!cancelled) {
@@ -127,7 +187,7 @@ function Poem() {
     return () => {
       cancelled = true;
     };
-  }, [debouncedQuery, selectedCategory]);
+  }, [debouncedQuery, selectedCategory, sortBy]);
 
   useEffect(() => {
     const match = /^#poem-(.+)$/.exec(window.location.hash);
@@ -199,21 +259,39 @@ function Poem() {
     return () => clearTimeout(timer);
   }, [shareMessage]);
 
-  const toggleReaction = (poem, reactionId) => {
-    setReactions((current) => {
-      const next = {
-        ...current,
-        [poem._id]: current[poem._id] === reactionId ? "" : reactionId,
-      };
+  const toggleReaction = async (poem, reactionId) => {
+    const previous = myReactions[poem._id] || "";
+    const next = previous === reactionId ? "" : reactionId;
 
-      try {
-        localStorage.setItem(REACTION_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        return current;
-      }
+    setMyReactions((current) => ({ ...current, [poem._id]: next }));
 
-      return next;
-    });
+    try {
+      const data = await setReaction({
+        targetType: "poem",
+        targetId: poem._id,
+        clientId,
+        reaction: next,
+      });
+
+      const counts = data?.counts || {};
+      const mine = data?.mine || {};
+      const count = counts[poem._id] || 0;
+
+      setReactionCounts((current) => ({ ...current, ...counts }));
+      setMyReactions((current) => ({ ...current, ...mine }));
+      setPoems((current) =>
+        current.map((item) =>
+          item._id === poem._id ? { ...item, reactionCount: count } : item
+        )
+      );
+      setSelectedPoem((current) =>
+        current && current._id === poem._id
+          ? { ...current, reactionCount: count }
+          : current
+      );
+    } catch {
+      setMyReactions((current) => ({ ...current, [poem._id]: previous }));
+    }
   };
 
   const sharePoem = async (poem) => {
@@ -242,7 +320,7 @@ function Poem() {
     setShowAll(true);
 
     try {
-      const data = await getPoemPreviews({ limit: 0 });
+      const data = await getPoemPreviews({ limit: 0, sort: sortBy });
 
       if (Array.isArray(data.poems)) {
         setPoems(data.poems);
@@ -254,9 +332,24 @@ function Poem() {
     }
   };
 
+  const toggleDarkMode = () => {
+    const next = !darkMode;
+    setDarkMode(next);
+    saveDarkMode(next);
+  };
+
   return (
-    <div className="min-h-screen bg-gradient-to-b from-sky-50 via-white to-slate-50 text-slate-900">
-      <section className="relative overflow-hidden bg-gradient-to-br from-sky-100 via-blue-50 to-indigo-100 px-6 py-16 text-center sm:py-24">
+    <div className="poem-dark-page min-h-screen bg-gradient-to-b from-sky-50 via-white to-slate-50 text-slate-900">
+      <button
+        type="button"
+        className="dark-mode-toggle"
+        onClick={toggleDarkMode}
+        aria-pressed={darkMode}
+      >
+        Dark Mode: {darkMode ? "ON" : "OFF"}
+      </button>
+
+      <section className="poem-dark-hero relative overflow-hidden bg-gradient-to-br from-sky-100 via-blue-50 to-indigo-100 px-6 py-16 text-center sm:py-24">
         <div className="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full bg-white/50 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 -right-16 h-80 w-80 rounded-full bg-blue-200/40 blur-3xl" />
 
@@ -292,7 +385,7 @@ function Poem() {
 
           <div className="mx-auto mt-6 max-w-3xl space-y-3 text-left">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="mr-1 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">
+              <span className="reader-category-label mr-1 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">
                 Category
               </span>
               {["", ...POEM_CATEGORIES].map((category) => (
@@ -310,6 +403,21 @@ function Poem() {
                   {category || "All"}
                 </button>
               ))}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="reader-category-label text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">
+                Sort by
+              </span>
+              <select
+                value={sortBy}
+                onChange={(event) => setSortBy(event.target.value)}
+                aria-label="Sort poems"
+                className="reader-sort-select"
+              >
+                <option value="comments">Most Commented</option>
+                <option value="reactions">Most Reacted</option>
+              </select>
             </div>
           </div>
         </div>
@@ -338,7 +446,8 @@ function Poem() {
               !showAll &&
               total > 5 && (
                 <p className="mt-2 text-sm text-slate-500">
-                  Top 5 poems with the most comments
+                  Top 5 poems with the most{" "}
+                  {sortBy === "reactions" ? "reactions" : "comments"}
                 </p>
               )
             )}
@@ -372,8 +481,10 @@ function Poem() {
             <div className="grid grid-cols-1 gap-6 sm:grid-cols-2 lg:grid-cols-3">
               {visiblePoems.map((poem) => {
               const preview = getPreview(poem.content);
-              const comments = poem.comments || [];
-              const commentCount = poem.commentCount ?? comments.length;
+              const commentCount =
+                poem.commentCount ?? (poem.comments || []).length;
+              const poemReactionCount =
+                poem.reactionCount ?? reactionCounts[poem._id] ?? 0;
 
               return (
                 <article
@@ -445,8 +556,13 @@ function Poem() {
                       className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-4 py-2 text-[11px] font-bold uppercase tracking-[0.16em] text-blue-700 transition hover:bg-blue-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-200"
                     >
                       <MessageCircle size={15} />
-                      Comment
+                      {commentCount} Comment
                     </Link>
+
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-2 text-[11px] font-bold uppercase tracking-[0.16em] text-blue-700">
+                      <Heart size={14} />
+                      {poemReactionCount} {poemReactionCount === 1 ? "React" : "Reacts"}
+                    </span>
 
                     <div className="ml-auto flex items-center gap-1">
                       {REACTIONS.map(({ id, label, Icon }) => (
@@ -455,10 +571,10 @@ function Poem() {
                           type="button"
                           onClick={() => toggleReaction(poem, id)}
                           aria-label={`${label} poem`}
-                          aria-pressed={reactions[poem._id] === id}
+                          aria-pressed={myReactions[poem._id] === id}
                           title={label}
                           className={`flex h-8 w-8 items-center justify-center rounded-full border transition ${
-                            reactions[poem._id] === id
+                            myReactions[poem._id] === id
                               ? "border-blue-600 bg-blue-600 text-white"
                               : "border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-600"
                           }`}
@@ -478,49 +594,6 @@ function Poem() {
                     </div>
                   </div>
 
-                  <div className="border-t border-slate-100 bg-slate-50/60 px-6 py-5">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500">
-                        <MessageCircle size={14} />
-                        {commentCount} {commentCount === 1 ? "Comment" : "Comments"}
-                      </span>
-                      {commentCount > 0 && (
-                        <Link
-                          to={`/poems/${poem._id}/comments`}
-                          className="text-[11px] font-semibold text-blue-600 transition hover:text-blue-800"
-                        >
-                          View all
-                        </Link>
-                      )}
-                    </div>
-
-                    {comments.length > 0 ? (
-                      <div className="mt-3 space-y-2">
-                        {latestComments(comments).map((comment) => (
-                          <div
-                            key={comment._id}
-                            className="rounded-xl border border-slate-100 bg-white px-3 py-2"
-                          >
-                            <div className="flex items-baseline justify-between gap-2">
-                              <span className="truncate text-xs font-semibold text-slate-800">
-                                {comment.userName}
-                              </span>
-                              <span className="shrink-0 text-[10px] text-slate-400">
-                                {formatCommentTime(comment.createdAt)}
-                              </span>
-                            </div>
-                            <p className="mt-1 line-clamp-2 whitespace-pre-line text-xs leading-5 text-slate-600">
-                              {comment.text}
-                            </p>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="mt-3 text-xs text-slate-400">
-                        No comments yet. Be the first.
-                      </p>
-                    )}
-                  </div>
                 </article>
               );
               })}
@@ -620,16 +693,24 @@ function Poem() {
               </div>
 
               <div className="mt-4 flex shrink-0 items-center gap-2 border-t border-slate-100 pt-4">
+                <span className="mr-1 inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-2 text-[11px] font-bold text-blue-700">
+                  <Heart size={14} />
+                  {selectedPoem.reactionCount ?? reactionCounts[selectedPoem._id] ?? 0}{" "}
+                  {(selectedPoem.reactionCount ?? reactionCounts[selectedPoem._id] ?? 0) === 1
+                    ? "React"
+                    : "Reacts"}
+                </span>
+
                 {REACTIONS.map(({ id, label, Icon }) => (
                   <button
                     key={id}
                     type="button"
                     onClick={() => toggleReaction(selectedPoem, id)}
                     aria-label={`${label} poem`}
-                    aria-pressed={reactions[selectedPoem._id] === id}
+                    aria-pressed={myReactions[selectedPoem._id] === id}
                     title={label}
                     className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${
-                      reactions[selectedPoem._id] === id
+                      myReactions[selectedPoem._id] === id
                         ? "border-blue-600 bg-blue-600 text-white"
                         : "border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-600"
                     }`}

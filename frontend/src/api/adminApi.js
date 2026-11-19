@@ -39,10 +39,12 @@ export const getPoemPreviews = async ({
   skip = 0,
   limit = 5,
   query = "",
+  sort = "",
 } = {}) => {
   const params = new URLSearchParams({ skip: String(skip), limit: String(limit) });
 
   if (query) params.set("q", query);
+  if (sort) params.set("sort", sort);
 
   return request(`/poems/preview?${params.toString()}`);
 };
@@ -122,10 +124,12 @@ export const getNovelPreviews = async ({
   skip = 0,
   limit = 5,
   query = "",
+  sort = "",
 } = {}) => {
   const params = new URLSearchParams({ skip: String(skip), limit: String(limit) });
 
   if (query) params.set("q", query);
+  if (sort) params.set("sort", sort);
 
   return request(`/novels/preview?${params.toString()}`);
 };
@@ -153,6 +157,62 @@ export const updateNovel = async (id, novelData) => {
 export const deleteNovel = async (id) => {
   return request(`/novels/${id}`, {
     method: "DELETE",
+  });
+};
+
+// Reactions
+export const getReactions = async (targetType, clientId) => {
+  const params = new URLSearchParams({ clientId });
+  return request(`/reactions/${targetType}?${params.toString()}`);
+};
+
+export const setReaction = async (payload) => {
+  return request("/reactions", {
+    method: "PUT",
+    body: JSON.stringify(payload),
+  });
+};
+
+// Quotes
+export const getQuotes = async () => {
+  return request("/quotes");
+};
+
+export const addQuote = async (quoteData) => {
+  return request("/quotes", {
+    method: "POST",
+    body: JSON.stringify(quoteData),
+  });
+};
+
+export const updateQuote = async (id, quoteData) => {
+  return request(`/quotes/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(quoteData),
+  });
+};
+
+export const deleteQuote = async (id) => {
+  return request(`/quotes/${id}`, {
+    method: "DELETE",
+  });
+};
+
+// Feedback
+export const submitFeedback = async (feedbackData) => {
+  return request("/feedback", {
+    method: "POST",
+    body: JSON.stringify(feedbackData),
+  });
+};
+
+export const getFeedback = async () => {
+  return request("/feedback");
+};
+
+export const markFeedbackRead = async (id) => {
+  return request(`/feedback/${id}/read`, {
+    method: "PUT",
   });
 };
 

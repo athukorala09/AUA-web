@@ -1,6 +1,6 @@
 
 import { Link } from "react-router-dom";
-import { Feather, BookOpen, PenLine, ArrowRight } from "lucide-react";
+import { Feather, BookOpen, PenLine, Quote, ArrowRight } from "lucide-react";
 
 import Footer from "../components/Footer";
 
@@ -139,17 +139,17 @@ function Home() {
             </div>
 
             <div className="feature-icon">
-              <Feather size={30} />
+              <Quote size={30} />
             </div>
 
-            <h3>Creativity</h3>
+            <h3>Quotes</h3>
 
             <p>
-              Celebrate creativity, inspiration and the beauty
-              of expressing yourself through words.
+              Discover beautiful quotes filled with wisdom,
+              hope and little moments of inspiration.
             </p>
 
-            <Link to="/novels">
+            <Link to="/quotes">
               Discover <ArrowRight size={16} />
             </Link>
           </div>

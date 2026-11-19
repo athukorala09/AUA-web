@@ -1,5 +1,5 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Camera,
@@ -15,6 +15,8 @@ import {
   BookOpen,
   PenLine,
   Search,
+  MessageSquare,
+  Quote as QuoteIcon,
 } from "lucide-react";
 
 import {
@@ -28,9 +30,15 @@ import {
   addNovel,
   updateNovel,
   deleteNovel,
+  getQuotes,
+  addQuote,
+  updateQuote,
+  deleteQuote,
   updateAdminProfile,
   getImageUrl,
   isStoredImageId,
+  getFeedback,
+  markFeedbackRead,
 } from "../api/adminApi";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
@@ -41,6 +49,20 @@ const getErrorMessage = (error, fallback) =>
 
 const imageUrlInputValue = (value) =>
   isStoredImageId(value) || value.startsWith("data:") ? "" : value;
+
+const formatFeedbackDate = (value) => {
+  if (!value) return "";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "";
+
+  return date.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+};
 
 const emptyPoem = {
   title: "",
@@ -58,6 +80,13 @@ const emptyNovel = {
   synopsis: "",
   coverImage: "",
   chapters: [],
+};
+
+const emptyQuote = {
+  text: "",
+  author: "",
+  category: "",
+  imageUrl: "",
 };
 
 const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"];
@@ -314,6 +343,14 @@ const novelImageField = {
   label: "Cover photo (optional)",
   compress: true,
 };
+
+const quoteEditFields = [
+  { name: "text", label: "Quote Text", multiline: true, rows: 6, required: true },
+  { name: "author", label: "Author Name", required: true },
+  { name: "category", label: "Category", required: true },
+];
+
+const quoteImageField = { name: "imageUrl", label: "Background Image (optional)" };
 
 function PoemManager() {
   const [poems, setPoems] = useState([]);
@@ -640,6 +677,325 @@ function PoemManager() {
           item={editingPoem}
           fields={poemEditFields}
           imageField={poemImageField}
+          saving={editingSaving}
+          error={editingError}
+          onClose={closePopup}
+          onSave={handlePopupSave}
+        />
+      )}
+    </div>
+  );
+}
+
+function QuoteManager() {
+  const [quotes, setQuotes] = useState([]);
+  const [form, setForm] = useState(emptyQuote);
+  const [editingId, setEditingId] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
+  const [query, setQuery] = useState("");
+  const [editingQuote, setEditingQuote] = useState(null);
+  const [editingSaving, setEditingSaving] = useState(false);
+  const [editingError, setEditingError] = useState("");
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const load = async () => {
+      setLoading(true);
+
+      try {
+        const data = await getQuotes();
+
+        if (!cancelled) {
+          setQuotes(Array.isArray(data) ? data : []);
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setError(getErrorMessage(err, "Unable to load quotes."));
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    load();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const filteredQuotes = useMemo(() => {
+    const term = query.trim().toLowerCase();
+
+    if (!term) return quotes;
+
+    return quotes.filter((quote) =>
+      [quote.text, quote.author, quote.category].some((value) =>
+        String(value || "").toLowerCase().includes(term),
+      ),
+    );
+  }, [quotes, query]);
+
+  const handleChange = (event) => {
+    const { name, value } = event.target;
+    setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const handleImageChange = (name, value) => {
+    setForm((prev) => ({ ...prev, [name]: value }));
+  };
+
+  const resetForm = () => {
+    setForm(emptyQuote);
+    setEditingId(null);
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    setNotice("");
+
+    try {
+      if (editingId) {
+        const updated = await updateQuote(editingId, form);
+        setQuotes((prev) =>
+          prev.map((quote) => (quote._id === editingId ? updated : quote))
+        );
+        setNotice("Quote updated successfully.");
+      } else {
+        const created = await addQuote(form);
+        setQuotes((prev) => [created, ...prev]);
+        setNotice("Quote created successfully.");
+      }
+
+      resetForm();
+    } catch (err) {
+      setError(getErrorMessage(err, "Unable to save quote."));
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleEdit = (quote) => {
+    setEditingId(quote._id);
+    setForm({
+      text: quote.text || "",
+      author: quote.author || "",
+      category: quote.category || "",
+      imageUrl: quote.imageUrl || "",
+    });
+    setError("");
+    setNotice("");
+  };
+
+  const handleDelete = async (quote) => {
+    if (!window.confirm(`Delete quote by "${quote.author}"?`)) {
+      return;
+    }
+
+    setError("");
+    setNotice("");
+
+    try {
+      await deleteQuote(quote._id);
+      setQuotes((prev) => prev.filter((item) => item._id !== quote._id));
+
+      if (editingId === quote._id) {
+        resetForm();
+      }
+
+      setNotice("Quote deleted successfully.");
+    } catch (err) {
+      setError(getErrorMessage(err, "Unable to delete quote."));
+    }
+  };
+
+  const closePopup = () => {
+    setEditingQuote(null);
+    setEditingError("");
+  };
+
+  const handlePopupSave = async (data) => {
+    setEditingSaving(true);
+    setEditingError("");
+
+    try {
+      const updated = await updateQuote(editingQuote._id, data);
+      setQuotes((prev) =>
+        prev.map((quote) => (quote._id === updated._id ? updated : quote))
+      );
+      setNotice("Quote updated successfully.");
+      closePopup();
+    } catch (err) {
+      setEditingError(getErrorMessage(err, "Unable to update quote."));
+    } finally {
+      setEditingSaving(false);
+    }
+  };
+
+  return (
+    <div className="admin-manager">
+      <form className="admin-form" onSubmit={handleSubmit}>
+        <h2>{editingId ? "Edit Quote" : "Add New Quote"}</h2>
+
+        {error && <p className="admin-error">{error}</p>}
+        {notice && <p className="admin-notice">{notice}</p>}
+
+        <label className="admin-field">
+          <span>Quote Text</span>
+          <div className="admin-input admin-input-textarea">
+            <textarea
+              name="text"
+              value={form.text}
+              onChange={handleChange}
+              placeholder="Write the quote here..."
+              rows={5}
+              required
+            />
+          </div>
+        </label>
+
+        <div className="admin-form-row">
+          <label className="admin-field">
+            <span>Author Name</span>
+            <div className="admin-input">
+              <input
+                name="author"
+                value={form.author}
+                onChange={handleChange}
+                placeholder="Author name"
+                required
+              />
+            </div>
+          </label>
+
+          <label className="admin-field">
+            <span>Category</span>
+            <div className="admin-input">
+              <input
+                name="category"
+                value={form.category}
+                onChange={handleChange}
+                placeholder="e.g. Life"
+                required
+              />
+            </div>
+          </label>
+        </div>
+
+        <label className="admin-field">
+          <span>Image URL (optional)</span>
+          <div className="admin-input">
+            <input
+              name="imageUrl"
+              value={imageUrlInputValue(form.imageUrl)}
+              onChange={handleChange}
+              placeholder="https://..."
+            />
+          </div>
+        </label>
+
+        <ImageUploadField
+          label="Upload background image (optional)"
+          name="imageUrl"
+          value={form.imageUrl}
+          onChange={handleImageChange}
+        />
+
+        <div className="admin-form-actions">
+          <button type="submit" className="admin-save-btn" disabled={saving}>
+            <Save size={16} />
+            {saving ? "Saving..." : editingId ? "Update Quote" : "Add Quote"}
+          </button>
+
+          {editingId && (
+            <button
+              type="button"
+              className="admin-cancel-btn"
+              onClick={resetForm}
+            >
+              <X size={16} />
+              Cancel
+            </button>
+          )}
+        </div>
+      </form>
+
+      <div className="admin-list">
+        <div className="admin-list-header">
+          <h2>Quotes</h2>
+          <span className="admin-count">{quotes.length} total</span>
+        </div>
+
+        <div className="admin-input admin-search-input">
+          <Search size={17} />
+          <input
+            type="search"
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            placeholder="Search by text, author or category..."
+            aria-label="Search quotes"
+          />
+        </div>
+
+        {loading ? (
+          <p className="admin-status">Loading quotes...</p>
+        ) : filteredQuotes.length === 0 ? (
+          <p className="admin-status">
+            {query ? "No quotes match your search." : "No quotes yet."}
+          </p>
+        ) : (
+          <ul className="admin-items">
+            {filteredQuotes.map((quote) => (
+              <li className="admin-item" key={quote._id}>
+                <button
+                  type="button"
+                  className="admin-item-info admin-item-open"
+                  onClick={() => setEditingQuote(quote)}
+                  title="Open quote"
+                >
+                  <h3>{quote.author}</h3>
+                  <p>{quote.category}</p>
+                  <p className="admin-item-preview">{quote.text}</p>
+                </button>
+
+                <div className="admin-item-actions">
+                  <button
+                    type="button"
+                    className="admin-icon-btn"
+                    onClick={() => handleEdit(quote)}
+                    title="Edit quote"
+                  >
+                    <Pencil size={16} />
+                  </button>
+                  <button
+                    type="button"
+                    className="admin-icon-btn admin-icon-btn-danger"
+                    onClick={() => handleDelete(quote)}
+                    title="Delete quote"
+                  >
+                    <Trash2 size={16} />
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {editingQuote && (
+        <EditModal
+          title="Quote"
+          item={editingQuote}
+          fields={quoteEditFields}
+          imageField={quoteImageField}
           saving={editingSaving}
           error={editingError}
           onClose={closePopup}
@@ -1188,6 +1544,11 @@ function Admin() {
   const [profileSaving, setProfileSaving] = useState(false);
   const [profileError, setProfileError] = useState("");
   const [profileNotice, setProfileNotice] = useState("");
+  const [feedback, setFeedback] = useState([]);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [feedbackLoading, setFeedbackLoading] = useState(false);
+  const [feedbackError, setFeedbackError] = useState("");
+  const [markingFeedback, setMarkingFeedback] = useState("");
 
   useEffect(() => {
     let cancelled = false;
@@ -1212,6 +1573,64 @@ function Admin() {
       cancelled = true;
     };
   }, []);
+
+  const loadFeedback = useCallback(async () => {
+    try {
+      const data = await getFeedback();
+      setFeedback(Array.isArray(data.feedback) ? data.feedback : []);
+    } catch {
+      setFeedback([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!admin) return;
+
+    const initialTimer = setTimeout(loadFeedback, 0);
+    const timer = setInterval(loadFeedback, 15000);
+
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(timer);
+    };
+  }, [admin, loadFeedback]);
+
+  const unreadFeedback = useMemo(
+    () => feedback.filter((item) => !item.isRead),
+    [feedback]
+  );
+
+  const handleOpenFeedback = async () => {
+    setFeedbackOpen(true);
+    setFeedbackError("");
+    setFeedbackLoading(true);
+
+    try {
+      await loadFeedback();
+    } finally {
+      setFeedbackLoading(false);
+    }
+  };
+
+  const handleMarkFeedbackRead = async (id) => {
+    setMarkingFeedback(id);
+    setFeedbackError("");
+
+    try {
+      await markFeedbackRead(id);
+      setFeedback((current) =>
+        current.map((item) =>
+          item._id === id ? { ...item, isRead: true } : item
+        )
+      );
+    } catch (err) {
+      setFeedbackError(
+        getErrorMessage(err, "Unable to mark feedback as read.")
+      );
+    } finally {
+      setMarkingFeedback("");
+    }
+  };
 
   const handleLogin = async (event) => {
     event.preventDefault();
@@ -1367,6 +1786,17 @@ function Admin() {
             </div>
           </div>
 
+          {unreadFeedback.length > 0 && (
+            <button
+              type="button"
+              className="admin-feedback-notification"
+              onClick={handleOpenFeedback}
+            >
+              <MessageSquare size={16} />
+              {unreadFeedback.length} Feedback
+            </button>
+          )}
+
           <button
             type="button"
             className="admin-logout-btn"
@@ -1395,9 +1825,84 @@ function Admin() {
             <BookOpen size={16} />
             Novels
           </button>
+
+          <button
+            type="button"
+            className={tab === "quotes" ? "admin-tab active" : "admin-tab"}
+            onClick={() => setTab("quotes")}
+          >
+            <QuoteIcon size={16} />
+            Quotes
+          </button>
         </div>
 
-        {tab === "poems" ? <PoemManager /> : <NovelManager />}
+        {tab === "poems" ? (
+          <PoemManager />
+        ) : tab === "novels" ? (
+          <NovelManager />
+        ) : (
+          <QuoteManager />
+        )}
+
+        {feedbackOpen && (
+          <div
+            className="admin-modal-overlay"
+            onClick={() => setFeedbackOpen(false)}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="admin-feedback-title"
+              className="admin-modal"
+              onClick={(event) => event.stopPropagation()}
+            >
+              <div className="admin-modal-header">
+                <h2 id="admin-feedback-title">New Feedback</h2>
+                <button
+                  type="button"
+                  className="admin-icon-btn"
+                  onClick={() => setFeedbackOpen(false)}
+                  aria-label="Close feedback"
+                >
+                  <X size={16} />
+                </button>
+              </div>
+
+              {feedbackError && <p className="admin-error">{feedbackError}</p>}
+
+              {feedbackLoading ? (
+                <p className="admin-status">Loading feedback...</p>
+              ) : unreadFeedback.length === 0 ? (
+                <p className="admin-status">No new feedback.</p>
+              ) : (
+                <div className="admin-feedback-list">
+                  {unreadFeedback.map((item) => (
+                    <div className="admin-feedback-item" key={item._id}>
+                      <div className="admin-feedback-meta">
+                        <strong>{item.name}</strong>
+                        <span>{item.email}</span>
+                        <span>{formatFeedbackDate(item.createdAt)}</span>
+                      </div>
+
+                      <p className="admin-feedback-message">{item.message}</p>
+
+                      <button
+                        type="button"
+                        className="admin-cancel-btn"
+                        onClick={() => handleMarkFeedbackRead(item._id)}
+                        disabled={markingFeedback === item._id}
+                      >
+                        {markingFeedback === item._id
+                          ? "Marking..."
+                          : "Mark as Read"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     );
   }

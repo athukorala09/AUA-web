@@ -23,6 +23,8 @@ import {
   getNovelComments,
   getNovelCoverUrl,
   getNovelPreviews,
+  getReactions,
+  setReaction,
 } from "../api/adminApi";
 
 const NOVEL_CATEGORIES = [
@@ -36,7 +38,8 @@ const NOVEL_CATEGORIES = [
   "Adventure",
 ];
 
-const REACTION_STORAGE_KEY = "aua-novel-reactions";
+const REACTION_CLIENT_KEY = "aua-reaction-client-id";
+const DARK_MODE_STORAGE_KEY = "aua-dark-mode";
 
 const REACTIONS = [
   { id: "heart", label: "Like", Icon: Heart },
@@ -45,13 +48,39 @@ const REACTIONS = [
   { id: "sparkles", label: "Inspired", Icon: Sparkles },
 ];
 
-const readReactions = () => {
+const getClientId = () => {
   try {
-    const stored = JSON.parse(localStorage.getItem(REACTION_STORAGE_KEY) || "{}");
-    return stored && typeof stored === "object" ? stored : {};
+    const existing = localStorage.getItem(REACTION_CLIENT_KEY);
+
+    if (existing) return existing;
+
+    const created =
+      globalThis.crypto?.randomUUID?.() ||
+      `client-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    localStorage.setItem(REACTION_CLIENT_KEY, created);
+    return created;
   } catch {
-    return {};
+    return `client-${Date.now()}`;
   }
+};
+
+const readDarkMode = () => {
+  try {
+    return localStorage.getItem(DARK_MODE_STORAGE_KEY) === "true";
+  } catch {
+    return false;
+  }
+};
+
+const saveDarkMode = (enabled) => {
+  try {
+    localStorage.setItem(DARK_MODE_STORAGE_KEY, String(enabled));
+  } catch {
+    return false;
+  }
+
+  return true;
 };
 
 const WORDS_PER_PAGE = 400;
@@ -164,8 +193,53 @@ function Novel() {
   const [commentSaving, setCommentSaving] = useState(false);
   const [commentError, setCommentError] = useState("");
   const [selectedCategory, setSelectedCategory] = useState("");
-  const [reactions, setReactions] = useState(readReactions);
+  const [sortBy, setSortBy] = useState("comments");
+  const [clientId] = useState(getClientId);
+  const [myReactions, setMyReactions] = useState({});
+  const [reactionCounts, setReactionCounts] = useState({});
   const [shareMessage, setShareMessage] = useState("");
+  const [darkMode, setDarkMode] = useState(readDarkMode);
+
+  useEffect(() => {
+    document.body.classList.toggle("dark-mode", darkMode);
+
+    return () => document.body.classList.remove("dark-mode");
+  }, [darkMode]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const load = async () => {
+      try {
+        const data = await getReactions("novels", clientId);
+
+        if (!cancelled) {
+          const counts = data?.counts || {};
+          setReactionCounts(counts);
+          setMyReactions(data?.mine || {});
+          setNovels((current) =>
+            current.map((novel) => ({
+              ...novel,
+              reactionCount: counts[novel._id] || 0,
+            }))
+          );
+          setSelectedNovel((current) =>
+            current
+              ? { ...current, reactionCount: counts[current._id] || 0 }
+              : current
+          );
+        }
+      } catch {
+        return;
+      }
+    };
+
+    load();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [clientId]);
 
   const openNovel = async (novel) => {
     setSelectedNovel(novel);
@@ -231,6 +305,7 @@ function Novel() {
         const data = await getNovelPreviews({
           limit: debouncedQuery || selectedCategory ? 0 : 5,
           query: debouncedQuery,
+          sort: sortBy,
         });
 
         if (!cancelled) {
@@ -255,7 +330,7 @@ function Novel() {
     return () => {
       cancelled = true;
     };
-  }, [debouncedQuery, selectedCategory]);
+  }, [debouncedQuery, selectedCategory, sortBy]);
 
   useEffect(() => {
     const match = /^#novel-(.+)$/.exec(window.location.hash);
@@ -335,6 +410,7 @@ function Novel() {
       const data = await getNovelPreviews({
         skip: novels.length,
         limit: 5,
+        sort: sortBy,
       });
 
       if (Array.isArray(data.novels)) {
@@ -359,21 +435,39 @@ function Novel() {
     return () => clearTimeout(timer);
   }, [shareMessage]);
 
-  const toggleReaction = (novel, reactionId) => {
-    setReactions((current) => {
-      const next = {
-        ...current,
-        [novel._id]: current[novel._id] === reactionId ? "" : reactionId,
-      };
+  const toggleReaction = async (novel, reactionId) => {
+    const previous = myReactions[novel._id] || "";
+    const next = previous === reactionId ? "" : reactionId;
 
-      try {
-        localStorage.setItem(REACTION_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        return current;
-      }
+    setMyReactions((current) => ({ ...current, [novel._id]: next }));
 
-      return next;
-    });
+    try {
+      const data = await setReaction({
+        targetType: "novel",
+        targetId: novel._id,
+        clientId,
+        reaction: next,
+      });
+
+      const counts = data?.counts || {};
+      const mine = data?.mine || {};
+      const count = counts[novel._id] || 0;
+
+      setReactionCounts((current) => ({ ...current, ...counts }));
+      setMyReactions((current) => ({ ...current, ...mine }));
+      setNovels((current) =>
+        current.map((item) =>
+          item._id === novel._id ? { ...item, reactionCount: count } : item
+        )
+      );
+      setSelectedNovel((current) =>
+        current && current._id === novel._id
+          ? { ...current, reactionCount: count }
+          : current
+      );
+    } catch {
+      setMyReactions((current) => ({ ...current, [novel._id]: previous }));
+    }
   };
 
   const shareNovel = async (novel) => {
@@ -397,6 +491,12 @@ function Novel() {
         setShareMessage("Unable to share this novel.");
       }
     }
+  };
+
+  const toggleDarkMode = () => {
+    const next = !darkMode;
+    setDarkMode(next);
+    saveDarkMode(next);
   };
 
   const startReading = () => {
@@ -447,6 +547,15 @@ function Novel() {
 
   return (
     <div className="novel-page">
+      <button
+        type="button"
+        className="dark-mode-toggle"
+        onClick={toggleDarkMode}
+        aria-pressed={darkMode}
+      >
+        Dark Mode: {darkMode ? "ON" : "OFF"}
+      </button>
+
       <section className="novel-hero">
         <span className="novel-label">
           <BookOpen size={17} />
@@ -475,7 +584,7 @@ function Novel() {
 
         <div className="mx-auto mt-6 max-w-3xl space-y-3 text-left">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="mr-1 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">
+            <span className="reader-category-label mr-1 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">
               Category
             </span>
             {["", ...NOVEL_CATEGORIES].map((category) => (
@@ -492,12 +601,27 @@ function Novel() {
               >
                 {category || "All"}
               </button>
-            ))}
-          </div>
-        </div>
-      </section>
+              ))}
+            </div>
 
-      <section className="novel-collection">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="reader-category-label text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">
+                Sort by
+              </span>
+              <select
+                value={sortBy}
+                onChange={(event) => setSortBy(event.target.value)}
+                aria-label="Sort novels"
+                className="reader-sort-select"
+              >
+                <option value="comments">Most Commented</option>
+                <option value="reactions">Most Reacted</option>
+              </select>
+            </div>
+          </div>
+        </section>
+
+        <section className="novel-collection">
         <div className="novel-heading">
           <div>
             <span>EXPLORE STORIES</span>
@@ -515,7 +639,8 @@ function Novel() {
             ) : (
               novels.length < total && (
                 <p className="novel-result-count">
-                  Top 5 novels with the most comments
+                  Top 5 novels with the most{" "}
+                  {sortBy === "reactions" ? "reactions" : "comments"}
                 </p>
               )
             )}
@@ -541,9 +666,10 @@ function Novel() {
           <>
             <div className="novel-grid">
               {visibleNovels.map((novel) => {
-                const commentCount =
-                  novel.commentCount ??
-                  (commentsByNovel[novel._id] || []).length;
+                const novelCommentCount =
+                  novel.commentCount ?? (commentsByNovel[novel._id] || []).length;
+                const novelReactionCount =
+                  novel.reactionCount ?? reactionCounts[novel._id] ?? 0;
 
                 return (
                   <article className="novel-card" key={novel._id}>
@@ -589,30 +715,31 @@ function Novel() {
                       </button>
                     </div>
 
-                    <div className="novel-card-comments">
-                      <span className="novel-comment-count">
-                        <MessageCircle size={14} />
-                        {commentCount} {commentCount === 1 ? "Comment" : "Comments"}
-                      </span>
+                    <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 px-6 py-4">
                       <Link
                         to={`/novels/${novel._id}/comments`}
-                        className="novel-comment-link"
+                        className="inline-flex items-center gap-2 rounded-full bg-blue-50 px-4 py-2 text-[11px] font-bold uppercase tracking-[0.16em] text-blue-700 transition hover:bg-blue-100 focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-200"
                       >
-                        View comments
+                        <MessageCircle size={15} />
+                        {novelCommentCount} Comment
                       </Link>
-                    </div>
 
-                    <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 px-6 py-4">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-2 text-[11px] font-bold uppercase tracking-[0.16em] text-blue-700">
+                        <Heart size={14} />
+                        {novelReactionCount}{" "}
+                        {novelReactionCount === 1 ? "React" : "Reacts"}
+                      </span>
+
                       {REACTIONS.map(({ id, label, Icon }) => (
                         <button
                           key={id}
                           type="button"
                           onClick={() => toggleReaction(novel, id)}
                           aria-label={`${label} novel`}
-                          aria-pressed={reactions[novel._id] === id}
+                          aria-pressed={myReactions[novel._id] === id}
                           title={label}
                           className={`flex h-8 w-8 items-center justify-center rounded-full border transition ${
-                            reactions[novel._id] === id
+                            myReactions[novel._id] === id
                               ? "border-blue-600 bg-blue-600 text-white"
                               : "border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-600"
                           }`}
@@ -702,8 +829,7 @@ function Novel() {
                   <span>{chapterCount} chapters</span>
                   <span>
                     <MessageCircle size={14} />
-                    {selectedComments.length}{" "}
-                    {selectedComments.length === 1 ? "Comment" : "Comments"}
+                    Comment
                   </span>
                 </div>
 
@@ -726,16 +852,24 @@ function Novel() {
                 </div>
 
                 <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-slate-200 pt-5">
+                  <span className="novel-comment-count mr-1">
+                    <Heart size={14} />
+                    {selectedNovel.reactionCount ?? reactionCounts[selectedNovel._id] ?? 0}{" "}
+                    {(selectedNovel.reactionCount ?? reactionCounts[selectedNovel._id] ?? 0) === 1
+                      ? "React"
+                      : "Reacts"}
+                  </span>
+
                   {REACTIONS.map(({ id, label, Icon }) => (
                     <button
                       key={id}
                       type="button"
                       onClick={() => toggleReaction(selectedNovel, id)}
                       aria-label={`${label} novel`}
-                      aria-pressed={reactions[selectedNovel._id] === id}
+                      aria-pressed={myReactions[selectedNovel._id] === id}
                       title={label}
                       className={`flex h-9 w-9 items-center justify-center rounded-full border transition ${
-                        reactions[selectedNovel._id] === id
+                        myReactions[selectedNovel._id] === id
                           ? "border-blue-600 bg-blue-600 text-white"
                           : "border-slate-200 bg-white text-slate-500 hover:border-blue-300 hover:text-blue-600"
                       }`}

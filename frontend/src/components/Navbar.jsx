@@ -42,8 +42,16 @@ function Navbar() {
             Novels
           </NavLink>
 
+          <NavLink to="/quotes" onClick={closeMenu}>
+            Quotes
+          </NavLink>
+
           <NavLink to="/about" onClick={closeMenu}>
             About Me
+          </NavLink>
+
+          <NavLink to="/feedback" onClick={closeMenu}>
+            Feedback
           </NavLink>
 
         </nav>

@@ -1,6 +1,7 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Poem = require("../models/Poem");
+const Reaction = require("../models/Reaction");
 const protectAdmin = require("../middleware/authMiddleware");
 const { saveImageDocument, removeImage } = require("../services/imageDocuments");
 const { sendImage } = require("./imageRoutes");
@@ -16,6 +17,8 @@ router.get("/preview", async (req, res) => {
       requestedLimit === 0
         ? 0
         : Math.min(50, Math.max(1, requestedLimit || 5));
+
+    const sortByReactions = req.query.sort === "reactions";
 
     const term = String(req.query.q || "")
       .trim()
@@ -81,8 +84,38 @@ router.get("/preview", async (req, res) => {
           hasImage: { $ne: [{ $ifNull: ["$imageUrl", ""] }, ""] },
         },
       },
-      { $project: { commentData: 0, imageUrl: 0 } },
-      { $sort: { commentCount: -1, createdAt: -1 } },
+        { $project: { commentData: 0, imageUrl: 0 } },
+        {
+          $lookup: {
+            from: "reactions",
+            let: { poemId: "$_id" },
+            pipeline: [
+              {
+                $match: {
+                  $expr: {
+                    $and: [
+                      { $eq: ["$targetType", "poem"] },
+                      { $eq: ["$targetId", "$$poemId"] },
+                    ],
+                  },
+                },
+              },
+              { $count: "count" },
+            ],
+            as: "reactionData",
+          },
+        },
+        {
+          $addFields: {
+            reactionCount: {
+              $ifNull: [{ $arrayElemAt: ["$reactionData.count", 0] }, 0],
+            },
+          },
+        },
+        { $project: { reactionData: 0 } },
+        sortByReactions
+          ? { $sort: { reactionCount: -1, createdAt: -1 } }
+          : { $sort: { commentCount: -1, createdAt: -1 } },
       {
         $facet: {
           poems: [
@@ -139,13 +172,18 @@ router.get("/:id", async (req, res) => {
       return res.status(400).json({ message: "Invalid poem ID." });
     }
 
-    const poem = await Poem.findById(req.params.id);
+    const poem = await Poem.findById(req.params.id).lean();
 
     if (!poem) {
       return res.status(404).json({ message: "Poem not found." });
     }
 
-    res.json(poem);
+    const reactionCount = await Reaction.countDocuments({
+      targetType: "poem",
+      targetId: poem._id,
+    });
+
+    res.json({ ...poem, reactionCount });
   } catch (error) {
     res.status(500).json({ message: "Unable to load poem." });
   }

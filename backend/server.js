@@ -14,6 +14,9 @@ const poemRoutes = require("./routes/poemRoutes");
 const novelRoutes = require("./routes/novelRoutes");
 const commentRoutes = require("./routes/commentRoutes");
 const { createImageRouter } = require("./routes/imageRoutes");
+const feedbackRoutes = require("./routes/feedbackRoutes");
+const quoteRoutes = require("./routes/quoteRoutes");
+const reactionRoutes = require("./routes/reactionRoutes");
 
 const app = express();
 
@@ -39,6 +42,9 @@ app.use("/api/poems", poemRoutes);
 app.use("/api/novels", novelRoutes);
 app.use("/api/comments", commentRoutes);
 app.use("/api/images", createImageRouter());
+app.use("/api/feedback", feedbackRoutes);
+app.use("/api/quotes", quoteRoutes);
+app.use("/api/reactions", reactionRoutes);
 
 // CREATE INITIAL ADMIN
 const createInitialAdmin = async () => {

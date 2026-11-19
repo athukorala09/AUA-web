@@ -1,6 +1,7 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Novel = require("../models/Novel");
+const Reaction = require("../models/Reaction");
 const protectAdmin = require("../middleware/authMiddleware");
 const { saveImageDocument, removeImage } = require("../services/imageDocuments");
 const { sendImage } = require("./imageRoutes");
@@ -26,6 +27,8 @@ router.get("/preview", async (req, res) => {
       requestedLimit === 0
         ? 0
         : Math.min(50, Math.max(1, requestedLimit || 5));
+
+    const sortByReactions = req.query.sort === "reactions";
 
     const term = String(req.query.q || "")
       .trim()
@@ -79,7 +82,37 @@ router.get("/preview", async (req, res) => {
         },
       },
       { $project: { commentCountData: 0 } },
-      { $sort: { commentCount: -1, createdAt: -1 } },
+      {
+        $lookup: {
+          from: "reactions",
+          let: { novelId: "$_id" },
+          pipeline: [
+            {
+              $match: {
+                $expr: {
+                  $and: [
+                    { $eq: ["$targetType", "novel"] },
+                    { $eq: ["$targetId", "$$novelId"] },
+                  ],
+                },
+              },
+            },
+            { $count: "count" },
+          ],
+          as: "reactionData",
+        },
+      },
+      {
+        $addFields: {
+          reactionCount: {
+            $ifNull: [{ $arrayElemAt: ["$reactionData.count", 0] }, 0],
+          },
+        },
+      },
+      { $project: { reactionData: 0 } },
+      sortByReactions
+        ? { $sort: { reactionCount: -1, createdAt: -1 } }
+        : { $sort: { commentCount: -1, createdAt: -1 } },
       {
         $facet: {
           novels: [
@@ -197,7 +230,12 @@ router.get("/:id", async (req, res) => {
       return res.status(404).json({ message: "Novel not found." });
     }
 
-    res.json(novel);
+    const reactionCount = await Reaction.countDocuments({
+      targetType: "novel",
+      targetId: novel._id,
+    });
+
+    res.json({ ...novel, reactionCount });
   } catch (error) {
     res.status(500).json({ message: "Unable to load novel." });
   }

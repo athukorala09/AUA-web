@@ -9,6 +9,8 @@ import CommentPage from "./pages/CommentPage";
 import Novel from "./pages/Novel";
 import NovelCommentPage from "./pages/NovelCommentPage";
 import About from "./pages/About";
+import Feedback from "./pages/Feedback";
+import Quotes from "./pages/Quotes";
 import Admin from "./pages/Admin";
 
 import "./App.css";
@@ -25,6 +27,8 @@ function App() {
         <Route path="/novels" element={<Novel />} />
         <Route path="/novels/:id/comments" element={<NovelCommentPage />} />
         <Route path="/about" element={<About />} />
+        <Route path="/feedback" element={<Feedback />} />
+        <Route path="/quotes" element={<Quotes />} />
         <Route path="/admin" element={<Admin />} />
 
         <Route
