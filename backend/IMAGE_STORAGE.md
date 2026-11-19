@@ -14,7 +14,7 @@ supported and are stored as URLs; remote images are not downloaded.
 
 - Existing authenticated create/update endpoints still accept a Base64 image data
   URL in the corresponding image field. The server validates the encoding, file
-  signature, supported type (PNG, JPEG, GIF, WEBP), and decoded size (at most 5 MiB),
+  signature, supported type (PNG, JPEG, GIF, WEBP, AVIF), and decoded size (at most 5 MiB),
   then writes the file before saving its ID in MongoDB. No new dependencies or
   separate upload request are required.
   The actual file signature determines the stored extension and served MIME type;
@@ -28,8 +28,12 @@ supported and are stored as URLs; remote images are not downloaded.
   different existing ID is rejected to prevent shared ownership and accidental
   deletion. Invalid images return 400 from write endpoints.
 - Replacing/removing an image or deleting its poem/novel removes the old file
-  after the database operation succeeds. A failed save removes a newly created
-  file and retains the previous image. Cleanup failures are logged for maintenance.
+  after the database operation succeeds. A definitively failed save removes a
+  newly created file and retains the previous image. If a database connection
+  drops during a save, its outcome may be uncertain: the new file is retained
+  and logged so a committed database reference cannot become a missing image.
+  Verify that record before removing an unreferenced file. Cleanup failures are
+  logged for maintenance.
 - `GET /api/novels/{id}/cover` and `GET /api/poems/{id}/image` remain supported:
   they redirect to stored files or external URLs, or return legacy embedded data.
   These changing URLs use `no-cache`; only unique file URLs use immutable caching.
@@ -51,9 +55,25 @@ already migrated IDs and external URLs are skipped. Unsupported or damaged image
 values are reported with their model, document ID, and field, and are left in
 MongoDB while other images continue migrating. The command exits with a nonzero
 status if any image needs attention; replace the reported images in the dashboard
-and rerun. Database or filesystem write errors stop the migration immediately,
-identify the affected record, and retain its original database value.
+and rerun. Filesystem and definitive database write errors stop the migration
+immediately and identify the affected record. Interrupted writes are not replayed;
+their files are retained until the database reference can be verified.
 Old embedded images continue to display even before migration.
+
+### Interrupted Atlas connections
+
+The migration verifies its connection with an authenticated ping. Connection
+establishment and cursor reads retry transient network/pool failures up to three
+attempts, with 500ms and 1000ms delays. A broken cursor is recreated in document ID
+order after the last completed document. Completed migrations are not repeated.
+Authentication, validation, filesystem, and write errors are not blindly retried.
+
+If `SSL alert number 80` or a cleared connection pool persists after retries,
+check Atlas **Network Access** for your current public IP, cluster status, and
+firewall/VPN connectivity to port 27017. This is a connection/TLS failure rather
+than an image-format error. Retries cannot repair a persistent network policy or
+server-side TLS problem; do not disable certificate verification to work around it.
+See [Atlas connection troubleshooting](https://www.mongodb.com/docs/atlas/troubleshoot-connection/).
 
 ## Deployment and backup
 

@@ -2,7 +2,7 @@ const BACKEND_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").re
 export const API_URL = `${BACKEND_URL}/api`;
 
 export const isStoredImageId = (value) =>
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(png|jpg|gif|webp)$/.test(value);
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(png|jpg|gif|webp|avif)$/.test(value);
 
 export const getImageUrl = (value) => {
   if (!value) return "";

@@ -60,7 +60,7 @@ const emptyNovel = {
   chapters: [],
 };
 
-const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"];
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const MAX_IMAGE_DIMENSION = 1200;
 const IMAGE_QUALITY = 0.8;
@@ -114,7 +114,7 @@ function ImageUploadField({ label, name, value, onChange, compress = false }) {
     if (!file) return;
 
     if (!IMAGE_TYPES.includes(file.type)) {
-      setError("Please choose a PNG, JPG, GIF, or WEBP image.");
+      setError("Please choose a PNG, JPG, GIF, WEBP, or AVIF image.");
       return;
     }
 
@@ -1268,7 +1268,7 @@ function Admin() {
         file.type
       )
     ) {
-      setProfileError("Please choose a PNG, JPG, GIF, or WEBP image.");
+      setProfileError("Please choose a PNG, JPG, GIF, WEBP, or AVIF image.");
       return;
     }
 

@@ -14,6 +14,9 @@ const { createImageRouter, sendImage } = require("../routes/imageRoutes");
 
 const IMAGE = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=";
 const bytes = Buffer.from(IMAGE.split(",")[1], "base64");
+// A file-type box with the same AVIF brands as the legacy PNG-labeled uploads.
+const avifSignature = Buffer.from("0000001c667479706176696600000000617669666d6966316d696166", "hex");
+const AVIF = `data:image/avif;base64,${avifSignature.toString("base64")}`;
 
 async function temporaryStorage(t) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), "aua-images-"));
@@ -133,6 +136,26 @@ test("mislabeled legacy images use the detected MIME type and file extension", a
   assert.deepEqual(await fs.readFile(storage.getPath(document.coverImage)), bytes);
 });
 
+test("AVIF images mislabeled as PNG migrate with an AVIF ID and unchanged bytes", async (t) => {
+  const storage = await temporaryStorage(t);
+  const legacy = AVIF.replace("image/avif", "image/png");
+  const parsed = parseDataUrl(legacy);
+  assert.equal(parsed.mime, "image/avif");
+  assert.equal(parseDataUrl(AVIF).extension, "avif");
+  const document = documentWithLocalSave(Admin, { profilePicture: legacy });
+  await saveImageDocument(document, { profilePicture: legacy }, "profilePicture", storage);
+  assert.match(document.persisted.profilePicture, /\.avif$/);
+  assert.equal(storage.getMime(document.profilePicture), "image/avif");
+  assert.deepEqual(await fs.readFile(storage.getPath(document.profilePicture)), avifSignature);
+  for (const invalid of [
+    avifSignature.subarray(0, 24),
+    Buffer.from("000000186674797068656963000000006d6966316d696166", "hex"),
+    Buffer.from("not an AVIF file even though it says avif"),
+  ]) {
+    await assert.rejects(storage.prepare(`data:image/avif;base64,${invalid.toString("base64")}`), { status: 400 });
+  }
+});
+
 test("migration reports unsupported images, preserves them, and continues with other fields and records", async (t) => {
   const storage = await temporaryStorage(t);
   const damaged = 'data:image/png;base64,YmFkIGltYWdl';
@@ -144,7 +167,7 @@ test("migration reports unsupported images, preserves them, and continues with o
   const records = [first, second];
   const models = [[{
     modelName: "Admin",
-    find: () => ({ cursor: async function* () { yield* records; } }),
+    find: () => ({ sort() { return this; }, cursor: async function* () { yield* records; } }),
   }, ["profilePicture", "aboutStoryImage"]]];
   const logs = [];
   const logger = { log: (message) => logs.push(message), error: (message) => logs.push(message) };
@@ -171,7 +194,7 @@ test("migration identifies the record and stops on database write failures", asy
   document.save = async () => { throw new Error("Database write failed"); };
   const models = [[{
     modelName: "Novel",
-    find: () => ({ cursor: async function* () { yield document; } }),
+    find: () => ({ sort() { return this; }, cursor: async function* () { yield document; } }),
   }, ["coverImage"]]];
   await assert.rejects(migrateImageDocuments(models, { imageStorage: storage }), {
     message: `Unable to migrate Novel ${document._id} coverImage: Database write failed`,
@@ -179,9 +202,79 @@ test("migration identifies the record and stops on database write failures", asy
   assert.deepEqual(await fs.readdir(storage.directory), []);
 });
 
+test("migration resumes a broken read cursor after the last completed document", async (t) => {
+  const storage = await temporaryStorage(t);
+  const documents = [documentWithLocalSave(), documentWithLocalSave()];
+  for (const document of documents) document.coverImage = IMAGE;
+  const queries = [];
+  const delays = [];
+  const prepare = t.mock.method(storage, "prepare");
+  const Model = {
+    modelName: "Novel",
+    find: (query) => {
+      queries.push(query);
+      return {
+        sort(order) { assert.deepEqual(order, { _id: 1 }); return this; },
+        cursor: async function* () {
+          if (queries.length === 1) {
+            yield documents[0];
+            throw Object.assign(new Error("Connection pool cleared"), { name: "MongoPoolClearedError" });
+          }
+          assert.equal(String(query._id.$gt), String(documents[0]._id));
+          yield documents[1];
+        },
+      };
+    },
+  };
+  const result = await migrateImageDocuments([[Model, ["coverImage"]]], {
+    imageStorage: storage, logger: { log() {}, error() {}, warn() {} },
+    retryOptions: { sleep: async (delay) => delays.push(delay) },
+  });
+  assert.equal(result.migrated, 2);
+  assert.deepEqual(result.failed, []);
+  assert.equal(queries.length, 2);
+  assert.equal(prepare.mock.callCount(), 2);
+  assert.deepEqual(delays, [500]);
+  assert.equal((await fs.readdir(storage.directory)).length, 2);
+  for (const document of documents) {
+    assert.deepEqual(await fs.readFile(storage.getPath(document.persisted.coverImage)), bytes);
+  }
+});
+
+test("migration never retries ambiguous writes or deletes an image MongoDB may reference", async (t) => {
+  const storage = await temporaryStorage(t);
+  const document = documentWithLocalSave(Novel, { coverImage: IMAGE });
+  let writes = 0;
+  let reads = 0;
+  const warnings = t.mock.method(console, "warn", () => {});
+  document.save = async () => {
+    writes += 1;
+    // Simulate the server committing before its acknowledgement is lost.
+    document.persisted = document.toObject();
+    throw Object.assign(new Error("Acknowledgement lost"), { name: "MongoNetworkError" });
+  };
+  const Model = {
+    modelName: "Novel",
+    find: () => {
+      reads += 1;
+      return { sort() { return this; }, cursor: async function* () { yield document; } };
+    },
+  };
+  await assert.rejects(migrateImageDocuments([[Model, ["coverImage"]]], {
+    imageStorage: storage,
+    retryOptions: { sleep: async () => assert.fail("Writes must not be retried") },
+  }), /Acknowledgement lost/);
+  assert.equal(writes, 1);
+  assert.equal(reads, 1);
+  assert.equal(warnings.mock.callCount(), 1);
+  assert.ok(storage.isImageId(document.persisted.coverImage));
+  assert.deepEqual(await fs.readFile(storage.getPath(document.persisted.coverImage)), bytes);
+});
+
 test("HTTP image serving returns bytes, caches unique IDs, and rejects invalid or missing files", async (t) => {
   const storage = await temporaryStorage(t);
   const image = await storage.prepare(IMAGE);
+  const avif = await storage.prepare(AVIF);
   const app = express();
   app.use("/api/images", createImageRouter(storage));
   app.get("/cover", (_req, res) => sendImage(res, image.value));
@@ -198,6 +291,10 @@ test("HTTP image serving returns bytes, caches unique IDs, and rejects invalid o
   assert.match(response.headers.get("cache-control"), /immutable/);
   assert.equal(response.headers.get("x-content-type-options"), "nosniff");
   assert.deepEqual(Buffer.from(await response.arrayBuffer()), bytes);
+  const avifResponse = await fetch(`${base}/api/images/${avif.value}`);
+  assert.equal(avifResponse.status, 200);
+  assert.equal(avifResponse.headers.get("content-type"), "image/avif");
+  assert.deepEqual(Buffer.from(await avifResponse.arrayBuffer()), avifSignature);
   for (const route of ["/api/images/not-an-id", "/api/images/.gitkeep", "/api/images/00000000-0000-4000-8000-000000000000.png"]) {
     assert.equal((await fetch(base + route)).status, 404);
   }

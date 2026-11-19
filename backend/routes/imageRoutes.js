@@ -8,6 +8,7 @@ function createImageRouter(imageStorage = storage) {
       return res.status(404).json({ message: "Image not found." });
     }
     res.set("X-Content-Type-Options", "nosniff");
+    res.type(imageStorage.getMime(req.params.id));
     res.sendFile(imageStorage.getPath(req.params.id), {
       maxAge: "1y",
       immutable: true,
@@ -15,6 +16,7 @@ function createImageRouter(imageStorage = storage) {
     }, (error) => {
       if (!error || res.headersSent) return;
       res.removeHeader("Cache-Control");
+      res.removeHeader("Content-Type");
       res.status(error.status === 404 ? 404 : 500).json({ message: "Unable to load image." });
     });
   });
