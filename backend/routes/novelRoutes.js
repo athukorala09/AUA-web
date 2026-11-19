@@ -2,16 +2,10 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Novel = require("../models/Novel");
 const protectAdmin = require("../middleware/authMiddleware");
+const { saveImageDocument, removeImage } = require("../services/imageDocuments");
+const { sendImage } = require("./imageRoutes");
 
 const router = express.Router();
-
-const parseDataUrl = (value) => {
-  const match = /^data:([^;]+);base64,(.*)$/s.exec(String(value || ""));
-
-  if (!match) return null;
-
-  return { mime: match[1], buffer: Buffer.from(match[2], "base64") };
-};
 
 // PUBLIC: GET ALL NOVELS
 router.get("/", async (req, res) => {
@@ -181,14 +175,7 @@ router.get("/:id/cover", async (req, res) => {
       return res.status(404).json({ message: "Novel not found." });
     }
 
-    const image = parseDataUrl(novel.coverImage);
-
-    if (!image) {
-      return res.status(404).json({ message: "Cover not found." });
-    }
-
-    res.set("Cache-Control", "public, max-age=31536000, immutable");
-    res.type(image.mime).send(image.buffer);
+    return sendImage(res, novel.coverImage);
   } catch (error) {
     res.status(500).json({ message: "Unable to load cover." });
   }
@@ -219,7 +206,7 @@ router.get("/:id", async (req, res) => {
 // ADMIN: ADD NOVEL
 router.post("/", protectAdmin, async (req, res) => {
   try {
-    const novel = await Novel.create(req.body);
+    const novel = await saveImageDocument(new Novel(), req.body, "coverImage");
     res.status(201).json(novel);
   } catch (error) {
     res.status(400).json({
@@ -235,16 +222,13 @@ router.put("/:id", protectAdmin, async (req, res) => {
       return res.status(400).json({ message: "Invalid novel ID." });
     }
 
-    const novel = await Novel.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      { new: true, runValidators: true }
-    );
+    const novel = await Novel.findById(req.params.id);
 
     if (!novel) {
       return res.status(404).json({ message: "Novel not found." });
     }
 
+    await saveImageDocument(novel, req.body, "coverImage");
     res.json(novel);
   } catch (error) {
     res.status(400).json({
@@ -266,6 +250,7 @@ router.delete("/:id", protectAdmin, async (req, res) => {
       return res.status(404).json({ message: "Novel not found." });
     }
 
+    await removeImage(novel.coverImage);
     res.json({ message: "Novel deleted successfully." });
   } catch (error) {
     res.status(500).json({ message: "Unable to delete novel." });

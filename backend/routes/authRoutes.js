@@ -4,6 +4,7 @@ const jwt = require("jsonwebtoken");
 
 const Admin = require("../models/Admin");
 const protectAdmin = require("../middleware/authMiddleware");
+const { saveImageDocument } = require("../services/imageDocuments");
 
 const router = express.Router();
 
@@ -115,17 +116,7 @@ router.put("/about-image", protectAdmin, async (req, res) => {
       });
     }
 
-    if (
-      image &&
-      !/^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(image)
-    ) {
-      return res.status(400).json({
-        message: "Invalid image format.",
-      });
-    }
-
-    req.admin.aboutStoryImage = image;
-    await req.admin.save();
+    await saveImageDocument(req.admin, { aboutStoryImage: image }, "aboutStoryImage");
 
     res.status(200).json({
       message: "My Story image updated successfully.",
@@ -134,7 +125,7 @@ router.put("/about-image", protectAdmin, async (req, res) => {
   } catch (error) {
     console.error("About story image update error:", error);
 
-    res.status(500).json({
+    res.status(error.status || 500).json({
       message: "Unable to update My Story image.",
     });
   }
@@ -151,19 +142,7 @@ router.put("/profile", protectAdmin, async (req, res) => {
       });
     }
 
-    if (
-      profilePicture &&
-      !/^data:image\/(png|jpe?g|gif|webp);base64,[A-Za-z0-9+/=]+$/.test(
-        profilePicture
-      )
-    ) {
-      return res.status(400).json({
-        message: "Invalid image format.",
-      });
-    }
-
-    req.admin.profilePicture = profilePicture;
-    await req.admin.save();
+    await saveImageDocument(req.admin, { profilePicture }, "profilePicture");
 
     res.status(200).json({
       message: "Profile picture updated successfully.",
@@ -172,7 +151,7 @@ router.put("/profile", protectAdmin, async (req, res) => {
   } catch (error) {
     console.error("Admin profile update error:", error);
 
-    res.status(500).json({
+    res.status(error.status || 500).json({
       message: "Unable to update profile picture.",
     });
   }

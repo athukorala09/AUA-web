@@ -1,4 +1,16 @@
-export const API_URL = "http://localhost:5000/api";
+const BACKEND_URL = (import.meta.env.VITE_API_URL || "http://localhost:5000").replace(/\/$/, "");
+export const API_URL = `${BACKEND_URL}/api`;
+
+export const isStoredImageId = (value) =>
+  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(png|jpg|gif|webp)$/.test(value);
+
+export const getImageUrl = (value) => {
+  if (!value) return "";
+  if (isStoredImageId(value)) {
+    return `${API_URL}/images/${value}`;
+  }
+  return value;
+};
 
 const request = async (path, options = {}) => {
   const response = await fetch(`${API_URL}${path}`, {

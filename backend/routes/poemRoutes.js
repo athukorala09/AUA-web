@@ -2,16 +2,10 @@ const express = require("express");
 const mongoose = require("mongoose");
 const Poem = require("../models/Poem");
 const protectAdmin = require("../middleware/authMiddleware");
+const { saveImageDocument, removeImage } = require("../services/imageDocuments");
+const { sendImage } = require("./imageRoutes");
 
 const router = express.Router();
-
-const parseDataUrl = (value) => {
-  const match = /^data:([^;]+);base64,(.*)$/s.exec(String(value || ""));
-
-  if (!match) return null;
-
-  return { mime: match[1], buffer: Buffer.from(match[2], "base64") };
-};
 
 // PUBLIC: GET LIGHTWEIGHT POEM PREVIEWS
 router.get("/preview", async (req, res) => {
@@ -122,14 +116,7 @@ router.get("/:id/image", async (req, res) => {
       return res.status(404).json({ message: "Poem not found." });
     }
 
-    const image = parseDataUrl(poem.imageUrl);
-
-    if (!image) {
-      return res.status(404).json({ message: "Image not found." });
-    }
-
-    res.set("Cache-Control", "public, max-age=31536000, immutable");
-    res.type(image.mime).send(image.buffer);
+    return sendImage(res, poem.imageUrl);
   } catch (error) {
     res.status(500).json({ message: "Unable to load image." });
   }
@@ -167,7 +154,7 @@ router.get("/:id", async (req, res) => {
 // ADMIN: ADD POEM
 router.post("/", protectAdmin, async (req, res) => {
   try {
-    const poem = await Poem.create(req.body);
+    const poem = await saveImageDocument(new Poem(), req.body, "imageUrl");
     res.status(201).json(poem);
   } catch (error) {
     res.status(400).json({
@@ -183,16 +170,13 @@ router.put("/:id", protectAdmin, async (req, res) => {
       return res.status(400).json({ message: "Invalid poem ID." });
     }
 
-    const poem = await Poem.findByIdAndUpdate(
-      req.params.id,
-      req.body,
-      { new: true, runValidators: true }
-    );
+    const poem = await Poem.findById(req.params.id);
 
     if (!poem) {
       return res.status(404).json({ message: "Poem not found." });
     }
 
+    await saveImageDocument(poem, req.body, "imageUrl");
     res.json(poem);
   } catch (error) {
     res.status(400).json({
@@ -214,6 +198,7 @@ router.delete("/:id", protectAdmin, async (req, res) => {
       return res.status(404).json({ message: "Poem not found." });
     }
 
+    await removeImage(poem.imageUrl);
     res.json({ message: "Poem deleted successfully." });
   } catch (error) {
     res.status(500).json({ message: "Unable to delete poem." });

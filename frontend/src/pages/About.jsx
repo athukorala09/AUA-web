@@ -7,6 +7,7 @@ import {
   getAboutStoryImage,
   getAdminSession,
   updateAboutStoryImage,
+  getImageUrl,
 } from "../api/adminApi";
 
 const DEFAULT_STORY_IMAGE =
@@ -114,7 +115,7 @@ function About() {
         <div className="about-image">
           <img
             className="about-photo"
-            src={storyImage}
+            src={getImageUrl(storyImage)}
             alt="A writer holding a pen over a notebook"
           />
           {isAdmin && (

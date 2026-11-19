@@ -43,6 +43,8 @@ coverage/
 .idea/
 .DS_Store
 Thumbs.db
+backend/uploads/images/*
+!backend/uploads/images/.gitkeep
 *.suo
 *.ntvs*
 *.njsproj
