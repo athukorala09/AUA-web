@@ -1,0 +1,177 @@
+export const API_URL = "http://localhost:5000/api";
+
+const request = async (path, options = {}) => {
+  const response = await fetch(`${API_URL}${path}`, {
+    credentials: "include",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    ...options,
+  });
+
+  const data = await response.json().catch(() => ({}));
+
+  if (!response.ok) {
+    throw new Error(data.message || "Request failed.");
+  }
+
+  return data;
+};
+
+// Poems
+export const getPoems = async () => {
+  return request("/poems");
+};
+
+export const getPoemPreviews = async ({
+  skip = 0,
+  limit = 5,
+  query = "",
+} = {}) => {
+  const params = new URLSearchParams({ skip: String(skip), limit: String(limit) });
+
+  if (query) params.set("q", query);
+
+  return request(`/poems/preview?${params.toString()}`);
+};
+
+export const getPoemImageUrl = (id) => `${API_URL}/poems/${id}/image`;
+
+export const addPoem = async (poemData) => {
+  return request("/poems", {
+    method: "POST",
+    body: JSON.stringify(poemData),
+  });
+};
+
+export const updatePoem = async (id, poemData) => {
+  return request(`/poems/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(poemData),
+  });
+};
+
+export const deletePoem = async (id) => {
+  return request(`/poems/${id}`, {
+    method: "DELETE",
+  });
+};
+
+export const getPoem = async (id) => {
+  return request(`/poems/${id}`);
+};
+
+// Comments
+export const getComments = async (poemId) => {
+  return request(`/comments/${poemId}`);
+};
+
+export const addComment = async (poemId, commentData) => {
+  return request(`/comments/${poemId}`, {
+    method: "POST",
+    body: JSON.stringify(commentData),
+  });
+};
+
+export const getNovelComments = async (novelId) => {
+  return request(`/comments/novel/${novelId}`);
+};
+
+export const addNovelComment = async (novelId, commentData) => {
+  return request(`/comments/novel/${novelId}`, {
+    method: "POST",
+    body: JSON.stringify(commentData),
+  });
+};
+
+// Novels
+export const getNovels = async () => {
+  return request("/novels");
+};
+
+export const getAdminNovels = async ({
+  skip = 0,
+  limit = 10,
+  query = "",
+} = {}) => {
+  const params = new URLSearchParams({
+    skip: String(skip),
+    limit: String(limit),
+  });
+
+  if (query) params.set("q", query);
+
+  return request(`/novels/admin/list?${params.toString()}`);
+};
+
+export const getNovelCoverUrl = (id) => `${API_URL}/novels/${id}/cover`;
+
+export const getNovelPreviews = async ({
+  skip = 0,
+  limit = 5,
+  query = "",
+} = {}) => {
+  const params = new URLSearchParams({ skip: String(skip), limit: String(limit) });
+
+  if (query) params.set("q", query);
+
+  return request(`/novels/preview?${params.toString()}`);
+};
+
+export const getNovel = async (id, { omitCover = true } = {}) => {
+  const query = omitCover ? "?omitCover=1" : "";
+
+  return request(`/novels/${id}${query}`);
+};
+
+export const addNovel = async (novelData) => {
+  return request("/novels", {
+    method: "POST",
+    body: JSON.stringify(novelData),
+  });
+};
+
+export const updateNovel = async (id, novelData) => {
+  return request(`/novels/${id}`, {
+    method: "PUT",
+    body: JSON.stringify(novelData),
+  });
+};
+
+export const deleteNovel = async (id) => {
+  return request(`/novels/${id}`, {
+    method: "DELETE",
+  });
+};
+
+// About
+export const getAboutStoryImage = async () => {
+  return request("/auth/about-image");
+};
+
+export const updateAboutStoryImage = async (image) => {
+  return request("/auth/about-image", {
+    method: "PUT",
+    body: JSON.stringify({ image }),
+  });
+};
+
+// Admin
+export const getAdminSession = async () => {
+  return request("/auth/me");
+};
+
+export const adminLogout = async () => {
+  return request("/auth/logout", {
+    method: "POST",
+  });
+};
+
+export const updateAdminProfile = async (profilePicture) => {
+  return request("/auth/profile", {
+    method: "PUT",
+    body: JSON.stringify({ profilePicture }),
+  });
+};
+
+export default request;
