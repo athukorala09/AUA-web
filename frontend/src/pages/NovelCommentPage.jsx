@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
-import { ArrowLeft, BookOpen, MessageCircle, Send } from "lucide-react";
+import { useParams } from "react-router-dom";
+import { MessageCircle, Send } from "lucide-react";
 
 import Footer from "../components/Footer";
-import { addNovelComment, getNovel, getNovelComments } from "../api/adminApi";
+import CommentHero from "../components/CommentHero";
+import { addNovelComment, getImageUrl, getNovel, getNovelComments } from "../api/adminApi";
 
 const formatTime = (value) => {
   if (!value) return "";
@@ -39,10 +40,11 @@ function NovelCommentPage() {
     const load = async () => {
       setLoading(true);
       setError("");
+      setNovel(null);
 
       try {
         const [novelData, commentsData] = await Promise.all([
-          getNovel(id),
+          getNovel(id, { omitCover: false }),
           getNovelComments(id),
         ]);
 
@@ -96,37 +98,12 @@ function NovelCommentPage() {
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-sky-50 via-white to-slate-50 text-slate-900">
-      <section className="relative overflow-hidden bg-gradient-to-br from-sky-100 via-blue-50 to-indigo-100 px-6 py-12 text-center sm:py-16">
-        <div className="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full bg-white/50 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 -right-16 h-80 w-80 rounded-full bg-blue-200/40 blur-3xl" />
-
-        <div className="relative mx-auto max-w-2xl">
-          <span className="inline-flex items-center gap-2 rounded-full border border-blue-200 bg-white/70 px-4 py-2 text-[11px] font-bold uppercase tracking-[0.22em] text-blue-700 shadow-sm backdrop-blur">
-            <BookOpen size={16} />
-            AUA Stories
-          </span>
-
-          <h1 className="mt-6 font-serif text-3xl leading-tight text-slate-900 sm:text-4xl">
-            Novel <span className="italic text-blue-600">Comments</span>
-          </h1>
-
-          {novel && (
-            <p className="mt-3 text-sm text-slate-600">
-              <span className="font-semibold text-blue-700">{novel.title}</span>
-              <span className="mx-2 text-slate-300">|</span>
-              By {novel.author}
-            </p>
-          )}
-
-          <Link
-            to="/novels"
-            className="mt-6 inline-flex items-center gap-2 text-sm font-semibold text-blue-600 transition hover:gap-3 hover:text-blue-800"
-          >
-            <ArrowLeft size={17} />
-            Back to Novels
-          </Link>
-        </div>
-      </section>
+      <CommentHero
+        title={novel?.title}
+        author={novel?.author}
+        imageUrl={getImageUrl(novel?.coverImage)}
+        kind="novel"
+      />
 
       <section className="mx-auto max-w-3xl px-5 py-12 sm:px-8 sm:py-16">
         {loading ? (
