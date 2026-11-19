@@ -49,7 +49,7 @@ const novelSchema = new mongoose.Schema(
       default: [],
     },
   },
-  { timestamps: true }
+  { timestamps: true, optimisticConcurrency: true }
 );
 
 novelSchema.index({ createdAt: -1 });

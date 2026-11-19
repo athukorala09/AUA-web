@@ -7,11 +7,12 @@ import {
   getAboutStoryImage,
   getAdminSession,
   updateAboutStoryImage,
+  getImageUrl,
 } from "../api/adminApi";
 
 const DEFAULT_STORY_IMAGE =
   "https://images.unsplash.com/photo-1506880018603-83d5b814b5a6?auto=format&fit=crop&w=800&q=80";
-const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"];
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
 function About() {
@@ -53,7 +54,7 @@ function About() {
     }
 
     if (!IMAGE_TYPES.includes(file.type)) {
-      alert("Please choose a PNG, JPG, GIF, or WEBP image.");
+      alert("Please choose a PNG, JPG, GIF, WEBP, or AVIF image.");
       return;
     }
 
@@ -114,7 +115,7 @@ function About() {
         <div className="about-image">
           <img
             className="about-photo"
-            src={storyImage}
+            src={getImageUrl(storyImage)}
             alt="A writer holding a pen over a notebook"
           />
           {isAdmin && (

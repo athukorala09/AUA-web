@@ -29,6 +29,8 @@ import {
   updateNovel,
   deleteNovel,
   updateAdminProfile,
+  getImageUrl,
+  isStoredImageId,
 } from "../api/adminApi";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
@@ -36,6 +38,9 @@ const NOVELS_PER_PAGE = 10;
 
 const getErrorMessage = (error, fallback) =>
   error?.response?.data?.message || error?.message || fallback;
+
+const imageUrlInputValue = (value) =>
+  isStoredImageId(value) || value.startsWith("data:") ? "" : value;
 
 const emptyPoem = {
   title: "",
@@ -55,7 +60,7 @@ const emptyNovel = {
   chapters: [],
 };
 
-const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"];
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const MAX_IMAGE_DIMENSION = 1200;
 const IMAGE_QUALITY = 0.8;
@@ -109,7 +114,7 @@ function ImageUploadField({ label, name, value, onChange, compress = false }) {
     if (!file) return;
 
     if (!IMAGE_TYPES.includes(file.type)) {
-      setError("Please choose a PNG, JPG, GIF, or WEBP image.");
+      setError("Please choose a PNG, JPG, GIF, WEBP, or AVIF image.");
       return;
     }
 
@@ -136,7 +141,7 @@ function ImageUploadField({ label, name, value, onChange, compress = false }) {
       <span>{label}</span>
       <div className="admin-image-row">
         {value && (
-          <img className="admin-image-preview" src={value} alt="Image preview" />
+          <img className="admin-image-preview" src={getImageUrl(value)} alt="Image preview" />
         )}
         <div className="admin-input">
           <Camera size={16} />
@@ -146,6 +151,21 @@ function ImageUploadField({ label, name, value, onChange, compress = false }) {
             onChange={handleFileChange}
           />
         </div>
+        {value && (
+          <button
+            type="button"
+            className="admin-icon-btn"
+            aria-label="Remove image"
+            title="Remove image"
+            onClick={(event) => {
+              event.preventDefault();
+              setError("");
+              onChange(name, "");
+            }}
+          >
+            <X size={16} />
+          </button>
+        )}
       </div>
       {error && <p className="admin-error">{error}</p>}
     </label>
@@ -517,7 +537,7 @@ function PoemManager() {
           <div className="admin-input">
             <input
               name="imageUrl"
-              value={form.imageUrl}
+              value={imageUrlInputValue(form.imageUrl)}
               onChange={handleChange}
               placeholder="https://..."
             />
@@ -937,7 +957,7 @@ function NovelManager() {
           <div className="admin-input">
             <input
               name="coverImage"
-              value={form.coverImage}
+              value={imageUrlInputValue(form.coverImage)}
               onChange={handleChange}
               placeholder="https://..."
             />
@@ -1248,7 +1268,7 @@ function Admin() {
         file.type
       )
     ) {
-      setProfileError("Please choose a PNG, JPG, GIF, or WEBP image.");
+      setProfileError("Please choose a PNG, JPG, GIF, WEBP, or AVIF image.");
       return;
     }
 
@@ -1292,7 +1312,7 @@ function Admin() {
   }
 
   if (admin) {
-    const profilePreview = admin.profilePicture;
+    const profilePreview = getImageUrl(admin.profilePicture);
 
     return (
       <div className="admin-dashboard">
