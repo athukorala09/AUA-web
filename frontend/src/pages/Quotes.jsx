@@ -10,31 +10,11 @@ import {
 import Footer from "../components/Footer";
 import { getImageUrl, getQuotes } from "../api/adminApi";
 
-const DARK_MODE_STORAGE_KEY = "aua-dark-mode";
-
 const FALLBACK_IMAGES = [
   "https://images.unsplash.com/photo-1512820790803-83ca734da794?auto=format&fit=crop&w=600&q=80",
   "https://images.unsplash.com/photo-1544947950-fa07a98d237f?auto=format&fit=crop&w=600&q=80",
   "https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=600&q=80",
 ];
-
-const readDarkMode = () => {
-  try {
-    return localStorage.getItem(DARK_MODE_STORAGE_KEY) === "true";
-  } catch {
-    return false;
-  }
-};
-
-const saveDarkMode = (enabled) => {
-  try {
-    localStorage.setItem(DARK_MODE_STORAGE_KEY, String(enabled));
-  } catch {
-    return false;
-  }
-
-  return true;
-};
 
 const quoteText = (quote) => `“${quote.text}” — ${quote.author}`;
 
@@ -44,13 +24,6 @@ function Quotes() {
   const [error, setError] = useState("");
   const [copiedId, setCopiedId] = useState("");
   const [shareMessage, setShareMessage] = useState("");
-  const [darkMode, setDarkMode] = useState(readDarkMode);
-
-  useEffect(() => {
-    document.body.classList.toggle("dark-mode", darkMode);
-
-    return () => document.body.classList.remove("dark-mode");
-  }, [darkMode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -100,12 +73,6 @@ function Quotes() {
     return () => clearTimeout(timer);
   }, [shareMessage]);
 
-  const toggleDarkMode = () => {
-    const next = !darkMode;
-    setDarkMode(next);
-    saveDarkMode(next);
-  };
-
   const copyQuote = async (quote) => {
     const id = quote._id || quote.text;
 
@@ -142,15 +109,6 @@ function Quotes() {
 
   return (
     <div className="about-page quotes-page quotes-dark-page">
-      <button
-        type="button"
-        className="dark-mode-toggle"
-        onClick={toggleDarkMode}
-        aria-pressed={darkMode}
-      >
-        Dark Mode: {darkMode ? "ON" : "OFF"}
-      </button>
-
       <section className="about-hero quotes-hero">
         <Feather size={45} />
 

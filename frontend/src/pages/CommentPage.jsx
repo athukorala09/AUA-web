@@ -95,7 +95,7 @@ function CommentPage() {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-sky-50 via-white to-slate-50 text-slate-900">
+    <div className="comment-dark-page min-h-screen bg-gradient-to-b from-sky-50 via-white to-slate-50 text-slate-900">
       <section className="relative overflow-hidden bg-gradient-to-br from-sky-100 via-blue-50 to-indigo-100 px-6 py-12 text-center sm:py-16">
         <div className="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full bg-white/50 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 -right-16 h-80 w-80 rounded-full bg-blue-200/40 blur-3xl" />

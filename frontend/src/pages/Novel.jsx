@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
 import {
   ArrowLeft,
@@ -39,7 +39,6 @@ const NOVEL_CATEGORIES = [
 ];
 
 const REACTION_CLIENT_KEY = "aua-reaction-client-id";
-const DARK_MODE_STORAGE_KEY = "aua-dark-mode";
 
 const REACTIONS = [
   { id: "heart", label: "Like", Icon: Heart },
@@ -63,24 +62,6 @@ const getClientId = () => {
   } catch {
     return `client-${Date.now()}`;
   }
-};
-
-const readDarkMode = () => {
-  try {
-    return localStorage.getItem(DARK_MODE_STORAGE_KEY) === "true";
-  } catch {
-    return false;
-  }
-};
-
-const saveDarkMode = (enabled) => {
-  try {
-    localStorage.setItem(DARK_MODE_STORAGE_KEY, String(enabled));
-  } catch {
-    return false;
-  }
-
-  return true;
 };
 
 const WORDS_PER_PAGE = 400;
@@ -188,6 +169,7 @@ function Novel() {
   const [selectedNovel, setSelectedNovel] = useState(null);
   const [reading, setReading] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
+  const readerPageRef = useRef(null);
   const [commentName, setCommentName] = useState("");
   const [commentText, setCommentText] = useState("");
   const [commentSaving, setCommentSaving] = useState(false);
@@ -198,13 +180,6 @@ function Novel() {
   const [myReactions, setMyReactions] = useState({});
   const [reactionCounts, setReactionCounts] = useState({});
   const [shareMessage, setShareMessage] = useState("");
-  const [darkMode, setDarkMode] = useState(readDarkMode);
-
-  useEffect(() => {
-    document.body.classList.toggle("dark-mode", darkMode);
-
-    return () => document.body.classList.remove("dark-mode");
-  }, [darkMode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -493,15 +468,23 @@ function Novel() {
     }
   };
 
-  const toggleDarkMode = () => {
-    const next = !darkMode;
-    setDarkMode(next);
-    saveDarkMode(next);
-  };
-
   const startReading = () => {
     setReading(true);
     setPageIndex(0);
+  };
+
+  const scrollReaderToTop = () => {
+    readerPageRef.current?.scrollTo({ top: 0, behavior: "smooth" });
+  };
+
+  const goToPreviousPage = () => {
+    setPageIndex((index) => Math.max(0, index - 1));
+    scrollReaderToTop();
+  };
+
+  const goToNextPage = () => {
+    setPageIndex((index) => Math.min(index + 1, readerPages.length - 1));
+    scrollReaderToTop();
   };
 
   const handleCommentSubmit = async (event) => {
@@ -547,15 +530,6 @@ function Novel() {
 
   return (
     <div className="novel-page">
-      <button
-        type="button"
-        className="dark-mode-toggle"
-        onClick={toggleDarkMode}
-        aria-pressed={darkMode}
-      >
-        Dark Mode: {darkMode ? "ON" : "OFF"}
-      </button>
-
       <section className="novel-hero">
         <span className="novel-label">
           <BookOpen size={17} />
@@ -959,7 +933,7 @@ function Novel() {
                   </span>
                 </div>
 
-                <div className="novel-book-page">
+                <div className="novel-book-page" ref={readerPageRef}>
                   <span className="novel-category" translate="no">{selectedNovel.category}</span>
                   <h2 id="novel-modal-title" className="novel-book-title" translate="no">
                     {selectedNovel.title}
@@ -992,7 +966,7 @@ function Novel() {
                 <div className="novel-modal-nav">
                   <button
                     type="button"
-                    onClick={() => setPageIndex((index) => Math.max(0, index - 1))}
+                    onClick={goToPreviousPage}
                     disabled={pageIndex === 0}
                     aria-label="Previous page"
                   >
@@ -1001,11 +975,7 @@ function Novel() {
                   </button>
                   <button
                     type="button"
-                    onClick={() =>
-                      setPageIndex((index) =>
-                        Math.min(index + 1, readerPages.length - 1),
-                      )
-                    }
+                    onClick={goToNextPage}
                     disabled={pageIndex >= readerPages.length - 1}
                     aria-label="Next page"
                   >

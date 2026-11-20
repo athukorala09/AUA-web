@@ -3,6 +3,7 @@ import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { Feather, Menu, X } from "lucide-react";
 import LanguageSelector from "./LanguageSelector";
+import { DarkModeToggle } from "../theme/ThemeProvider";
 
 function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
@@ -57,7 +58,10 @@ function Navbar() {
 
         </nav>
 
-        <LanguageSelector />
+        <div className="navbar-actions">
+          <LanguageSelector />
+          <DarkModeToggle />
+        </div>
       </div>
     </header>
   );

@@ -34,7 +34,6 @@ const POEM_CATEGORIES = [
 ];
 
 const REACTION_CLIENT_KEY = "aua-reaction-client-id";
-const DARK_MODE_STORAGE_KEY = "aua-dark-mode";
 
 const REACTIONS = [
   { id: "heart", label: "Like", Icon: Heart },
@@ -58,24 +57,6 @@ const getClientId = () => {
   } catch {
     return `client-${Date.now()}`;
   }
-};
-
-const readDarkMode = () => {
-  try {
-    return localStorage.getItem(DARK_MODE_STORAGE_KEY) === "true";
-  } catch {
-    return false;
-  }
-};
-
-const saveDarkMode = (enabled) => {
-  try {
-    localStorage.setItem(DARK_MODE_STORAGE_KEY, String(enabled));
-  } catch {
-    return false;
-  }
-
-  return true;
 };
 
 const getPreview = (content) =>
@@ -102,13 +83,6 @@ function Poem() {
   const [myReactions, setMyReactions] = useState({});
   const [reactionCounts, setReactionCounts] = useState({});
   const [shareMessage, setShareMessage] = useState("");
-  const [darkMode, setDarkMode] = useState(readDarkMode);
-
-  useEffect(() => {
-    document.body.classList.toggle("dark-mode", darkMode);
-
-    return () => document.body.classList.remove("dark-mode");
-  }, [darkMode]);
 
   useEffect(() => {
     let cancelled = false;
@@ -332,23 +306,8 @@ function Poem() {
     }
   };
 
-  const toggleDarkMode = () => {
-    const next = !darkMode;
-    setDarkMode(next);
-    saveDarkMode(next);
-  };
-
   return (
     <div className="poem-dark-page min-h-screen bg-gradient-to-b from-sky-50 via-white to-slate-50 text-slate-900">
-      <button
-        type="button"
-        className="dark-mode-toggle"
-        onClick={toggleDarkMode}
-        aria-pressed={darkMode}
-      >
-        Dark Mode: {darkMode ? "ON" : "OFF"}
-      </button>
-
       <section className="poem-dark-hero relative overflow-hidden bg-gradient-to-br from-sky-100 via-blue-50 to-indigo-100 px-6 py-16 text-center sm:py-24">
         <div className="pointer-events-none absolute -left-20 -top-20 h-72 w-72 rounded-full bg-white/50 blur-3xl" />
         <div className="pointer-events-none absolute -bottom-24 -right-16 h-80 w-80 rounded-full bg-blue-200/40 blur-3xl" />
