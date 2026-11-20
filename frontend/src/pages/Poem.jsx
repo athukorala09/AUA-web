@@ -435,7 +435,7 @@ function Poem() {
             {debouncedQuery ? (
               <p className="mt-2 text-sm text-slate-500">
                 {total} result
-                {total === 1 ? "" : "s"} for &ldquo;{debouncedQuery}&rdquo;
+                {total === 1 ? "" : "s"} for &ldquo;<span translate="no">{debouncedQuery}</span>&rdquo;
               </p>
             ) : hasActiveFilter ? (
               <p className="mt-2 text-sm text-slate-500">
@@ -523,7 +523,7 @@ function Poem() {
                           className="drop-shadow"
                         />
                         {poem.category && (
-                          <span className="rounded-full border border-white/30 bg-white/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] backdrop-blur">
+                          <span translate="no" className="rounded-full border border-white/30 bg-white/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] backdrop-blur">
                             {poem.category}
                           </span>
                         )}
@@ -531,17 +531,17 @@ function Poem() {
                     </div>
 
                     <div className="flex flex-1 flex-col p-6">
-                      <h3 className="font-serif text-2xl leading-snug text-slate-900">
+                      <h3 translate="no" className="font-serif text-2xl leading-snug text-slate-900">
                         {poem.title}
                       </h3>
                       <p className="mt-2 text-sm font-semibold text-blue-600">
-                        By {poem.author}
+                        By <span translate="no">{poem.author}</span>
                       </p>
 
                       <div className="my-5 h-px bg-slate-100" />
 
                       <p className="line-clamp-4 whitespace-pre-line font-serif text-[15px] leading-7 text-slate-600">
-                        {preview || "Open to read this poem."}
+                        {preview ? <span translate="no">{preview}</span> : "Open to read this poem."}
                       </p>
 
                       <span className="mt-auto pt-6 text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400 transition group-hover:text-blue-600">
@@ -663,12 +663,13 @@ function Poem() {
                   </span>
                   <h2
                     id="poem-modal-title"
+                    translate="no"
                     className="mt-3 font-serif text-2xl leading-tight text-white sm:text-3xl md:text-4xl"
                   >
                     {selectedPoem.title}
                   </h2>
                   <p className="mt-2 text-sm font-semibold text-blue-100">
-                    By {selectedPoem.author}
+                    By <span translate="no">{selectedPoem.author}</span>
                   </p>
                 </div>
               </div>
@@ -680,7 +681,7 @@ function Poem() {
                   The Poem
                 </span>
                 {selectedPoem.category && (
-                  <span className="shrink-0 rounded-full bg-blue-50 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.15em] text-blue-700">
+                  <span translate="no" className="shrink-0 rounded-full bg-blue-50 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.15em] text-blue-700">
                     {selectedPoem.category}
                   </span>
                 )}
@@ -688,7 +689,7 @@ function Poem() {
 
               <div className="my-5 h-px shrink-0 bg-gradient-to-r from-blue-200 via-slate-200 to-transparent" />
 
-              <div className="mx-auto min-h-0 w-full max-w-xl flex-1 overflow-hidden whitespace-pre-line font-serif text-[clamp(11px,1.7vh,18px)] leading-[1.75] text-slate-700">
+              <div translate="no" className="notranslate mx-auto min-h-0 w-full max-w-xl flex-1 overflow-hidden whitespace-pre-line font-serif text-[clamp(11px,1.7vh,18px)] leading-[1.75] text-slate-700">
                 {selectedPoem.content}
               </div>
 

@@ -171,7 +171,7 @@ function Home() {
       </section>
 
       {/* Footer */}
-      <Footer />
+      <Footer translate="no" />
 
     </div>
   );

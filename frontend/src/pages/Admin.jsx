@@ -1,8 +1,11 @@
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import withTranslate from "../i18n/withTranslate";
 import {
+  Bell,
   Camera,
+  Eye,
   Feather,
   Lock,
   LogOut,
@@ -15,7 +18,6 @@ import {
   BookOpen,
   PenLine,
   Search,
-  MessageSquare,
   Quote as QuoteIcon,
 } from "lucide-react";
 
@@ -39,6 +41,7 @@ import {
   isStoredImageId,
   getFeedback,
   markFeedbackRead,
+  deleteFeedback,
 } from "../api/adminApi";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
@@ -47,22 +50,21 @@ const NOVELS_PER_PAGE = 10;
 const getErrorMessage = (error, fallback) =>
   error?.response?.data?.message || error?.message || fallback;
 
-const imageUrlInputValue = (value) =>
-  isStoredImageId(value) || value.startsWith("data:") ? "" : value;
-
 const formatFeedbackDate = (value) => {
   if (!value) return "";
-
   const date = new Date(value);
-
   if (Number.isNaN(date.getTime())) return "";
-
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleString(undefined, {
     year: "numeric",
     month: "short",
     day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
   });
 };
+
+const imageUrlInputValue = (value) =>
+  isStoredImageId(value) || value.startsWith("data:") ? "" : value;
 
 const emptyPoem = {
   title: "",
@@ -296,7 +298,7 @@ function EditModal({ title, item, fields, imageField, saving, error, onClose, on
           ))}
 
           {imageField && (
-            <ImageUploadField
+            <LocalizedImageUploadField
               label={imageField.label}
               name={imageField.name}
               value={form[imageField.name] || ""}
@@ -581,7 +583,7 @@ function PoemManager() {
           </div>
         </label>
 
-        <ImageUploadField
+        <LocalizedImageUploadField
           label="Upload photo (optional)"
           name="imageUrl"
           value={form.imageUrl}
@@ -640,11 +642,11 @@ function PoemManager() {
                   onClick={() => setEditingPoem(poem)}
                   title="Open poem"
                 >
-                  <h3>{poem.title}</h3>
-                  <p>
+                  <h3 translate="no">{poem.title}</h3>
+                  <p translate="no">
                     {poem.author} &middot; {poem.category}
                   </p>
-                  <p className="admin-item-preview">{poem.content}</p>
+                  <p className="admin-item-preview" translate="no">{poem.content}</p>
                 </button>
 
                 <div className="admin-item-actions">
@@ -672,7 +674,7 @@ function PoemManager() {
       </div>
 
       {editingPoem && (
-        <EditModal
+        <LocalizedEditModal
           title="Poem"
           item={editingPoem}
           fields={poemEditFields}
@@ -902,7 +904,7 @@ function QuoteManager() {
           </div>
         </label>
 
-        <ImageUploadField
+        <LocalizedImageUploadField
           label="Upload background image (optional)"
           name="imageUrl"
           value={form.imageUrl}
@@ -961,9 +963,9 @@ function QuoteManager() {
                   onClick={() => setEditingQuote(quote)}
                   title="Open quote"
                 >
-                  <h3>{quote.author}</h3>
-                  <p>{quote.category}</p>
-                  <p className="admin-item-preview">{quote.text}</p>
+                  <h3 translate="no">{quote.author}</h3>
+                  <p translate="no">{quote.category}</p>
+                  <p className="admin-item-preview" translate="no">{quote.text}</p>
                 </button>
 
                 <div className="admin-item-actions">
@@ -991,7 +993,7 @@ function QuoteManager() {
       </div>
 
       {editingQuote && (
-        <EditModal
+        <LocalizedEditModal
           title="Quote"
           item={editingQuote}
           fields={quoteEditFields}
@@ -1320,7 +1322,7 @@ function NovelManager() {
           </div>
         </label>
 
-        <ImageUploadField
+        <LocalizedImageUploadField
           label="Upload cover photo (optional)"
           name="coverImage"
           value={form.coverImage}
@@ -1440,11 +1442,11 @@ function NovelManager() {
                 >
                   <div className="admin-novel-info">
                     <div className="admin-novel-text">
-                      <h3>{novel.title}</h3>
-                      <p>
+                      <h3 translate="no">{novel.title}</h3>
+                      <p translate="no">
                         {novel.author} &middot; {novel.category}
                       </p>
-                      <p className="admin-item-preview">{novel.preview}</p>
+                      <p className="admin-item-preview" translate="no">{novel.preview}</p>
                       <p className="admin-item-meta">
                         {novel.chapterCount} chapters
                       </p>
@@ -1516,7 +1518,7 @@ function NovelManager() {
       </div>
 
       {editingNovel && (
-        <EditModal
+        <LocalizedEditModal
           title="Novel"
           item={editingNovel}
           fields={novelEditFields}
@@ -1530,6 +1532,12 @@ function NovelManager() {
     </div>
   );
 }
+
+const LocalizedImageUploadField = withTranslate(ImageUploadField);
+const LocalizedEditModal = withTranslate(EditModal);
+const LocalizedPoemManager = withTranslate(PoemManager);
+const LocalizedQuoteManager = withTranslate(QuoteManager);
+const LocalizedNovelManager = withTranslate(NovelManager);
 
 function Admin() {
   const navigate = useNavigate();
@@ -1545,10 +1553,10 @@ function Admin() {
   const [profileError, setProfileError] = useState("");
   const [profileNotice, setProfileNotice] = useState("");
   const [feedback, setFeedback] = useState([]);
-  const [feedbackOpen, setFeedbackOpen] = useState(false);
-  const [feedbackLoading, setFeedbackLoading] = useState(false);
   const [feedbackError, setFeedbackError] = useState("");
-  const [markingFeedback, setMarkingFeedback] = useState("");
+  const [deletingFeedback, setDeletingFeedback] = useState("");
+  const [viewingFeedback, setViewingFeedback] = useState("");
+  const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
     let cancelled = false;
@@ -1595,40 +1603,58 @@ function Admin() {
     };
   }, [admin, loadFeedback]);
 
+  useEffect(() => {
+    if (!admin) return;
+
+    const timer = setInterval(() => setNow(Date.now()), 60000);
+    return () => clearInterval(timer);
+  }, [admin]);
+
   const unreadFeedback = useMemo(
     () => feedback.filter((item) => !item.isRead),
     [feedback]
   );
 
+  const recentFeedback = useMemo(() => {
+    const cutoff = now - 10 * 24 * 60 * 60 * 1000;
+    return feedback.filter((item) => {
+      const created = new Date(item.createdAt).getTime();
+      return Number.isFinite(created) && created >= cutoff;
+    });
+  }, [feedback, now]);
+
   const handleOpenFeedback = async () => {
-    setFeedbackOpen(true);
+    setTab("feedback");
     setFeedbackError("");
-    setFeedbackLoading(true);
+
+    const unread = feedback.filter((item) => !item.isRead);
+    if (unread.length === 0) return;
+
+    setFeedback((current) =>
+      current.map((item) =>
+        item.isRead ? item : { ...item, isRead: true }
+      )
+    );
 
     try {
-      await loadFeedback();
-    } finally {
-      setFeedbackLoading(false);
+      await Promise.all(unread.map((item) => markFeedbackRead(item._id)));
+    } catch (err) {
+      setFeedbackError(getErrorMessage(err, "Unable to update feedback."));
     }
   };
 
-  const handleMarkFeedbackRead = async (id) => {
-    setMarkingFeedback(id);
+  const handleDeleteFeedback = async (id) => {
+    setDeletingFeedback(id);
     setFeedbackError("");
 
     try {
-      await markFeedbackRead(id);
-      setFeedback((current) =>
-        current.map((item) =>
-          item._id === id ? { ...item, isRead: true } : item
-        )
-      );
+      await deleteFeedback(id);
+      setFeedback((current) => current.filter((item) => item._id !== id));
+      setViewingFeedback((current) => (current === id ? "" : current));
     } catch (err) {
-      setFeedbackError(
-        getErrorMessage(err, "Unable to mark feedback as read.")
-      );
+      setFeedbackError(getErrorMessage(err, "Unable to delete feedback."));
     } finally {
-      setMarkingFeedback("");
+      setDeletingFeedback("");
     }
   };
 
@@ -1767,9 +1793,9 @@ function Admin() {
               </div>
 
               <div className="admin-profile-info">
-                <h1>Welcome, {admin.name}</h1>
+                <h1>Welcome, <span translate="no">{admin.name}</span></h1>
                 <p className="admin-welcome">
-                  Signed in as <strong>{admin.email}</strong>
+                  Signed in as <strong translate="no">{admin.email}</strong>
                 </p>
 
                 {profileError && (
@@ -1792,8 +1818,8 @@ function Admin() {
               className="admin-feedback-notification"
               onClick={handleOpenFeedback}
             >
-              <MessageSquare size={16} />
-              {unreadFeedback.length} Feedback
+              <Bell size={16} />
+              {unreadFeedback.length} New Feedback
             </button>
           )}
 
@@ -1834,75 +1860,119 @@ function Admin() {
             <QuoteIcon size={16} />
             Quotes
           </button>
+
+          <button
+            type="button"
+            className={tab === "feedback" ? "admin-tab active" : "admin-tab"}
+            onClick={handleOpenFeedback}
+          >
+            <Bell size={16} />
+            Feedback
+          </button>
         </div>
 
         {tab === "poems" ? (
-          <PoemManager />
+          <LocalizedPoemManager />
         ) : tab === "novels" ? (
-          <NovelManager />
+          <LocalizedNovelManager />
+        ) : tab === "quotes" ? (
+          <LocalizedQuoteManager />
         ) : (
-          <QuoteManager />
-        )}
+          <section className="admin-feedback-panel">
+            <h2>Feedback List</h2>
+            <p className="admin-feedback-note">
+              Showing feedback from the last 10 days only.
+            </p>
 
-        {feedbackOpen && (
-          <div
-            className="admin-modal-overlay"
-            onClick={() => setFeedbackOpen(false)}
-          >
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="admin-feedback-title"
-              className="admin-modal"
-              onClick={(event) => event.stopPropagation()}
-            >
-              <div className="admin-modal-header">
-                <h2 id="admin-feedback-title">New Feedback</h2>
-                <button
-                  type="button"
-                  className="admin-icon-btn"
-                  onClick={() => setFeedbackOpen(false)}
-                  aria-label="Close feedback"
-                >
-                  <X size={16} />
-                </button>
+            {feedbackError && <p className="admin-error">{feedbackError}</p>}
+
+            {recentFeedback.length === 0 ? (
+              <p className="admin-status">No feedback in the last 10 days.</p>
+            ) : (
+              <div className="admin-feedback-table-wrap">
+                <table className="admin-feedback-table">
+                  <thead>
+                    <tr>
+                      <th>Name</th>
+                      <th>Email</th>
+                      <th>Feedback</th>
+                      <th>Date</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+
+                  <tbody>
+                    {recentFeedback.map((item) => (
+                      <Fragment key={item._id}>
+                        <tr>
+                          <td data-label="Name" translate="no">
+                            {item.name}
+                          </td>
+                          <td data-label="Email" translate="no">
+                            {item.email}
+                          </td>
+                          <td
+                            data-label="Feedback"
+                            className="admin-feedback-message-cell"
+                            translate="no"
+                          >
+                            <span title={item.message}>
+                              {item.message.length > 80
+                                ? `${item.message.slice(0, 80)}...`
+                                : item.message}
+                            </span>
+                          </td>
+                          <td data-label="Date" translate="no">
+                            {formatFeedbackDate(item.createdAt)}
+                          </td>
+                          <td data-label="Action">
+                            <div className="admin-feedback-actions">
+                              <button
+                                type="button"
+                                className="admin-feedback-view"
+                                onClick={() =>
+                                  setViewingFeedback((current) =>
+                                    current === item._id ? "" : item._id
+                                  )
+                                }
+                              >
+                                <Eye size={14} />
+                                View
+                              </button>
+
+                              <button
+                                type="button"
+                                className="admin-feedback-delete"
+                                onClick={() => handleDeleteFeedback(item._id)}
+                                disabled={deletingFeedback === item._id}
+                              >
+                                <Trash2 size={14} />
+                                {deletingFeedback === item._id
+                                  ? "Deleting..."
+                                  : "Delete"}
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+
+                        {viewingFeedback === item._id && (
+                          <tr className="admin-feedback-details-row">
+                            <td colSpan="5" translate="no">
+                              <strong>{item.name}</strong>
+                              <p>{item.message}</p>
+                              <span>{formatFeedbackDate(item.createdAt)}</span>
+                            </td>
+                          </tr>
+                        )}
+                      </Fragment>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-
-              {feedbackError && <p className="admin-error">{feedbackError}</p>}
-
-              {feedbackLoading ? (
-                <p className="admin-status">Loading feedback...</p>
-              ) : unreadFeedback.length === 0 ? (
-                <p className="admin-status">No new feedback.</p>
-              ) : (
-                <div className="admin-feedback-list">
-                  {unreadFeedback.map((item) => (
-                    <div className="admin-feedback-item" key={item._id}>
-                      <div className="admin-feedback-meta">
-                        <strong>{item.name}</strong>
-                        <span>{item.email}</span>
-                        <span>{formatFeedbackDate(item.createdAt)}</span>
-                      </div>
-
-                      <p className="admin-feedback-message">{item.message}</p>
-
-                      <button
-                        type="button"
-                        className="admin-cancel-btn"
-                        onClick={() => handleMarkFeedbackRead(item._id)}
-                        disabled={markingFeedback === item._id}
-                      >
-                        {markingFeedback === item._id
-                          ? "Marking..."
-                          : "Mark as Read"}
-                      </button>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
+            )}
+          </section>
         )}
+
       </div>
     );
   }

@@ -112,9 +112,9 @@ function NovelCommentPage() {
 
           {novel && (
             <p className="mt-3 text-sm text-slate-600">
-              <span className="font-semibold text-blue-700">{novel.title}</span>
+              <span className="font-semibold text-blue-700" translate="no">{novel.title}</span>
               <span className="mx-2 text-slate-300">|</span>
-              By {novel.author}
+              By <span translate="no">{novel.author}</span>
             </p>
           )}
 
@@ -216,6 +216,7 @@ function NovelCommentPage() {
                   <article
                     key={comment._id}
                     className="rounded-2xl border border-slate-100 bg-white p-5 shadow-sm sm:p-6"
+                    translate="no"
                   >
                     <div className="flex items-start gap-3">
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-blue-500 to-indigo-600 text-sm font-bold text-white">

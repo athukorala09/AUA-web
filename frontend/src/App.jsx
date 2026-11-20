@@ -1,23 +1,46 @@
-
 import { Routes, Route } from "react-router-dom";
 
-import Navbar from "./components/Navbar";
+import LanguageProvider from "./i18n/LanguageProvider";
+import withTranslate from "./i18n/withTranslate";
+import NavbarBase from "./components/Navbar";
 
-import Home from "./pages/Home";
-import Poem from "./pages/Poem";
-import CommentPage from "./pages/CommentPage";
-import Novel from "./pages/Novel";
-import NovelCommentPage from "./pages/NovelCommentPage";
-import About from "./pages/About";
-import Feedback from "./pages/Feedback";
-import Quotes from "./pages/Quotes";
-import Admin from "./pages/Admin";
+import HomeBase from "./pages/Home";
+import PoemBase from "./pages/Poem";
+import CommentPageBase from "./pages/CommentPage";
+import NovelBase from "./pages/Novel";
+import NovelCommentPageBase from "./pages/NovelCommentPage";
+import AboutBase from "./pages/About";
+import FeedbackBase from "./pages/Feedback";
+import QuotesBase from "./pages/Quotes";
+import AdminBase from "./pages/Admin";
 
 import "./App.css";
 
+const Navbar = NavbarBase;
+const Home = HomeBase;
+const Poem = withTranslate(PoemBase);
+const CommentPage = withTranslate(CommentPageBase);
+const Novel = withTranslate(NovelBase);
+const NovelCommentPage = withTranslate(NovelCommentPageBase);
+const About = withTranslate(AboutBase);
+const Feedback = withTranslate(FeedbackBase);
+const Quotes = withTranslate(QuotesBase);
+const Admin = withTranslate(AdminBase);
+
+function NotFoundBase() {
+  return (
+    <div className="not-found">
+      <h1>404</h1>
+      <p>Page not found.</p>
+    </div>
+  );
+}
+
+const NotFound = withTranslate(NotFoundBase);
+
 function App() {
   return (
-    <>
+    <LanguageProvider>
       <Navbar />
 
       <Routes>
@@ -33,15 +56,10 @@ function App() {
 
         <Route
           path="*"
-          element={
-            <div className="not-found">
-              <h1>404</h1>
-              <p>Page not found.</p>
-            </div>
-          }
+          element={<NotFound />}
         />
       </Routes>
-    </>
+    </LanguageProvider>
   );
 }
 

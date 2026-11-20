@@ -629,7 +629,7 @@ function Novel() {
             {debouncedQuery ? (
               <p className="novel-result-count">
                 {filteredNovels.length} result
-                {filteredNovels.length === 1 ? "" : "s"} for &ldquo;{debouncedQuery}&rdquo;
+                {filteredNovels.length === 1 ? "" : "s"} for &ldquo;<span translate="no">{debouncedQuery}</span>&rdquo;
               </p>
             ) : hasActiveFilter ? (
               <p className="novel-result-count">
@@ -691,19 +691,19 @@ function Novel() {
                       </div>
 
                       <div className="novel-details">
-                        <span className="novel-category">
+                        <span className="novel-category" translate="no">
                           {novel.category}
                         </span>
 
-                        <h3>{novel.title}</h3>
+                        <h3 translate="no">{novel.title}</h3>
 
-                        <p>{novel.synopsis || novel.description}</p>
+                        <p translate="no">{novel.synopsis || novel.description}</p>
                       </div>
                     </button>
 
                     <div className="novel-bottom">
                       <span className="novel-status">
-                        {novel.author} &middot;{" "}
+                        <span translate="no">{novel.author}</span> &middot;{" "}
                         {novel.chapterCount ?? (novel.chapters || []).length} chapters
                       </span>
                       <button
@@ -812,16 +812,22 @@ function Novel() {
                   />
                 )}
 
-                <span className="novel-category">{selectedNovel.category}</span>
-                <h2 id="novel-modal-title">{selectedNovel.title}</h2>
-                <p className="novel-modal-author">By {selectedNovel.author}</p>
+                <span className="novel-category" translate="no">{selectedNovel.category}</span>
+                <h2 id="novel-modal-title" translate="no">{selectedNovel.title}</h2>
+                <p className="novel-modal-author">
+                  By <span translate="no">{selectedNovel.author}</span>
+                </p>
 
                 <div className="novel-modal-synopsis">
                   <h3>Intro / Synopsis</h3>
                   <p>
-                    {selectedNovel.synopsis ||
-                      selectedNovel.description ||
-                      "No synopsis yet."}
+                    {(selectedNovel.synopsis || selectedNovel.description) ? (
+                      <span translate="no">
+                        {selectedNovel.synopsis || selectedNovel.description}
+                      </span>
+                    ) : (
+                      "No synopsis yet."
+                    )}
                   </p>
                 </div>
 
@@ -921,7 +927,7 @@ function Novel() {
                   {selectedComments.length > 0 ? (
                     <div className="novel-comment-list">
                       {latestComments(selectedComments).map((comment) => (
-                        <div className="novel-comment-item" key={comment._id}>
+                        <div className="novel-comment-item" key={comment._id} translate="no">
                           <div>
                             <strong>{comment.userName}</strong>
                             <span>{formatCommentTime(comment.createdAt)}</span>
@@ -949,24 +955,24 @@ function Novel() {
                     Back to details
                   </button>
                   <span className="novel-book-author">
-                    By {selectedNovel.author}
+                    By <span translate="no">{selectedNovel.author}</span>
                   </span>
                 </div>
 
                 <div className="novel-book-page">
-                  <span className="novel-category">{selectedNovel.category}</span>
-                  <h2 id="novel-modal-title" className="novel-book-title">
+                  <span className="novel-category" translate="no">{selectedNovel.category}</span>
+                  <h2 id="novel-modal-title" className="novel-book-title" translate="no">
                     {selectedNovel.title}
                   </h2>
 
                   {currentPage ? (
                     <>
                       {currentPage.title && (
-                        <h3 className="novel-modal-chapter">
+                        <h3 className="novel-modal-chapter" translate="no">
                           {currentPage.title}
                         </h3>
                       )}
-                      <div className="novel-modal-text">
+                      <div className="novel-modal-text notranslate" translate="no">
                         {currentPage.content}
                       </div>
                     </>

@@ -192,10 +192,10 @@ function Quotes() {
                   <div className="quote-card-shade" />
 
                   {quote.category && (
-                    <span className="quote-card-category">{quote.category}</span>
+                    <span className="quote-card-category" translate="no">{quote.category}</span>
                   )}
 
-                  <div className="quote-card-content">
+                  <div className="quote-card-content notranslate" translate="no">
                     <QuoteIcon size={30} className="quote-card-mark" />
                     <blockquote>{quote.text}</blockquote>
                     <p className="quote-card-author">&mdash; {quote.author}</p>

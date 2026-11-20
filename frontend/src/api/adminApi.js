@@ -216,6 +216,12 @@ export const markFeedbackRead = async (id) => {
   });
 };
 
+export const deleteFeedback = async (id) => {
+  return request(`/feedback/${id}`, {
+    method: "DELETE",
+  });
+};
+
 // About
 export const getAboutStoryImage = async () => {
   return request("/auth/about-image");

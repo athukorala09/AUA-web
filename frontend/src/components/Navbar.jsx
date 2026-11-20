@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
 import { Feather, Menu, X } from "lucide-react";
+import LanguageSelector from "./LanguageSelector";
 
 function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
@@ -16,7 +17,7 @@ function Navbar() {
 
         <Link to="/" className="logo" onClick={closeMenu}>
           <Feather size={28} />
-          <span>AUA</span>
+          <span className="notranslate" translate="no">AUA</span>
         </Link>
 
         <button
@@ -55,6 +56,8 @@ function Navbar() {
           </NavLink>
 
         </nav>
+
+        <LanguageSelector />
       </div>
     </header>
   );
