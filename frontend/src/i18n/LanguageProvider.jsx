@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { LanguageContext } from "./LanguageContext";
 import {
   LANGUAGES,
+  LOCAL_TRANSLATIONS,
   STORAGE_KEY,
   loadDictionary,
   saveDictionary,
@@ -74,12 +75,18 @@ export default function LanguageProvider({ children }) {
     document.documentElement.lang = language;
   }, [language]);
 
-  useEffect(
-    () => () => {
-      if (timerRef.current) clearTimeout(timerRef.current);
-    },
-    [],
-  );
+  useEffect(() => {
+    if (queueRef.current.length && !timerRef.current) {
+      timerRef.current = setTimeout(flush, 50);
+    }
+
+    return () => {
+      if (timerRef.current) {
+        clearTimeout(timerRef.current);
+        timerRef.current = null;
+      }
+    };
+  }, [flush]);
 
   const t = useCallback(
     (value) => {
@@ -95,6 +102,8 @@ export default function LanguageProvider({ children }) {
           if (!core) return part;
 
           const key = `${language}:${core}`;
+          const local = LOCAL_TRANSLATIONS[language]?.[core];
+          if (local) return leading + local + trailing;
           if (dictionary[key]) return leading + dictionary[key] + trailing;
           enqueue(core, language);
           return part;

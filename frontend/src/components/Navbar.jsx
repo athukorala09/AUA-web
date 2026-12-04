@@ -1,15 +1,21 @@
 
 import { useState } from "react";
 import { Link, NavLink } from "react-router-dom";
-import { Feather, Menu, X } from "lucide-react";
+import { Bookmark, Feather, LogOut, Menu, UserRound, X } from "lucide-react";
 import LanguageSelector from "./LanguageSelector";
 import { DarkModeToggle } from "../theme/ThemeProvider";
+import { useReaderAuth } from "../auth/ReaderAuthContext";
 
 function Navbar() {
   const [isOpen, setIsOpen] = useState(false);
+  const { reader, logout } = useReaderAuth();
 
   const closeMenu = () => {
     setIsOpen(false);
+  };
+
+  const handleSignOut = async () => {
+    await logout();
   };
 
   return (
@@ -48,8 +54,8 @@ function Navbar() {
             Quotes
           </NavLink>
 
-          <NavLink to="/about" onClick={closeMenu}>
-            About Me
+          <NavLink to="/about-aua" onClick={closeMenu}>
+            About AUA
           </NavLink>
 
           <NavLink to="/feedback" onClick={closeMenu}>
@@ -60,6 +66,45 @@ function Navbar() {
 
         <div className="navbar-actions">
           <LanguageSelector />
+
+          <div className="reader-actions">
+            {reader ? (
+              <>
+                <NavLink
+                  to="/bookmarks"
+                  className="reader-bookmark-btn"
+                  onClick={closeMenu}
+                  title="My Bookmarks"
+                >
+                  <Bookmark size={15} />
+                  <span className="reader-action-label">Bookmark</span>
+                </NavLink>
+
+                <button
+                  type="button"
+                  className="reader-account-btn"
+                  onClick={handleSignOut}
+                  title="Sign out"
+                >
+                  <LogOut size={15} />
+                  <span className="reader-action-label">
+                    {reader.name.split(" ")[0]}
+                  </span>
+                </button>
+              </>
+            ) : (
+              <Link
+                to="/reader/login"
+                className="reader-account-btn"
+                onClick={closeMenu}
+                title="Sign in"
+              >
+                <UserRound size={15} />
+                <span className="reader-action-label">Sign in</span>
+              </Link>
+            )}
+          </div>
+
           <DarkModeToggle />
         </div>
       </div>

@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeft, BookOpen, MessageCircle, Send } from "lucide-react";
 
 import Footer from "../components/Footer";
+import { useReaderAuth } from "../auth/ReaderAuthContext";
 import { addNovelComment, getNovel, getNovelComments } from "../api/adminApi";
 
 const formatTime = (value) => {
@@ -23,6 +24,9 @@ const formatTime = (value) => {
 
 function NovelCommentPage() {
   const { id } = useParams();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const { reader, ready } = useReaderAuth();
 
   const [novel, setNovel] = useState(null);
   const [comments, setComments] = useState([]);
@@ -70,6 +74,15 @@ function NovelCommentPage() {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+
+    if (!ready) return;
+
+    if (!reader) {
+      navigate(
+        `/reader/login?redirect=${encodeURIComponent(location.pathname)}`
+      );
+      return;
+    }
 
     if (!userName.trim() || !text.trim()) {
       setFormError("Please enter your name and a comment.");
@@ -148,63 +161,85 @@ function NovelCommentPage() {
               </h2>
             </div>
 
-            <form
-              onSubmit={handleSubmit}
-              className="mb-10 rounded-2xl border border-blue-100 bg-white p-6 shadow-sm sm:p-7"
-            >
-              <h3 className="font-serif text-xl text-slate-900">Add a comment</h3>
-
-              <div className="mt-5">
-                <label
-                  htmlFor="novel-comment-name"
-                  className="mb-2 block text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500"
-                >
-                  Your name
-                </label>
-                <input
-                  id="novel-comment-name"
-                  type="text"
-                  value={userName}
-                  onChange={(event) => setUserName(event.target.value)}
-                  maxLength={80}
-                  placeholder="Enter your name"
-                  className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-100"
-                />
-              </div>
-
-              <div className="mt-4">
-                <label
-                  htmlFor="novel-comment-text"
-                  className="mb-2 block text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500"
-                >
-                  Comment
-                </label>
-                <textarea
-                  id="novel-comment-text"
-                  rows={3}
-                  value={text}
-                  onChange={(event) => setText(event.target.value)}
-                  maxLength={1000}
-                  placeholder="Write your comment..."
-                  className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-100"
-                />
-              </div>
-
-              {formError && (
-                <p className="mt-3 text-sm text-red-600">{formError}</p>
-              )}
-
-              <div className="mt-5 flex justify-end">
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex items-center gap-2 rounded-full bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+            {ready && !reader ? (
+              <div className="mb-10 rounded-2xl border border-blue-100 bg-white p-6 text-center shadow-sm sm:p-7">
+                <h3 className="font-serif text-xl text-slate-900">
+                  Sign in to add a comment
+                </h3>
+                <p className="mt-2 text-sm text-slate-500">
+                  You can read every comment without an account.
+                </p>
+                <Link
+                  to={`/reader/login?redirect=${encodeURIComponent(
+                    location.pathname
+                  )}`}
+                  className="mt-5 inline-flex items-center gap-2 rounded-full bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700"
                 >
                   <Send size={16} />
-                  {saving ? "Posting..." : "Post Comment"}
-                </button>
+                  Sign In
+                </Link>
               </div>
-            </form>
+            ) : (
+              <form
+                onSubmit={handleSubmit}
+                className="mb-10 rounded-2xl border border-blue-100 bg-white p-6 shadow-sm sm:p-7"
+              >
+                <h3 className="font-serif text-xl text-slate-900">
+                  Add a comment
+                </h3>
+
+                <div className="mt-5">
+                  <label
+                    htmlFor="novel-comment-name"
+                    className="mb-2 block text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500"
+                  >
+                    Your name
+                  </label>
+                  <input
+                    id="novel-comment-name"
+                    type="text"
+                    value={userName}
+                    onChange={(event) => setUserName(event.target.value)}
+                    maxLength={80}
+                    placeholder="Enter your name"
+                    className="w-full rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-100"
+                  />
+                </div>
+
+                <div className="mt-4">
+                  <label
+                    htmlFor="novel-comment-text"
+                    className="mb-2 block text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500"
+                  >
+                    Comment
+                  </label>
+                  <textarea
+                    id="novel-comment-text"
+                    rows={3}
+                    value={text}
+                    onChange={(event) => setText(event.target.value)}
+                    maxLength={1000}
+                    placeholder="Write your comment..."
+                    className="w-full resize-none rounded-xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm leading-6 text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-blue-400 focus:bg-white focus:ring-4 focus:ring-blue-100"
+                  />
+                </div>
+
+                {formError && (
+                  <p className="mt-3 text-sm text-red-600">{formError}</p>
+                )}
+
+                <div className="mt-5 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={saving}
+                    className="inline-flex items-center gap-2 rounded-full bg-blue-600 px-6 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    <Send size={16} />
+                    {saving ? "Posting..." : "Post Comment"}
+                  </button>
+                </div>
+              </form>
+            )}
 
             <div className="space-y-4">
               {comments.length === 0 ? (

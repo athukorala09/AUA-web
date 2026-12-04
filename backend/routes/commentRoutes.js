@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const Comment = require("../models/Comment");
 const Poem = require("../models/Poem");
 const Novel = require("../models/Novel");
+const protectReader = require("../middleware/readerAuthMiddleware");
 
 const router = express.Router();
 
@@ -22,7 +23,7 @@ router.get("/novel/:novelId", async (req, res) => {
   }
 });
 
-router.post("/novel/:novelId", async (req, res) => {
+router.post("/novel/:novelId", protectReader, async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.novelId)) {
       return res.status(400).json({ message: "Invalid novel ID." });
@@ -74,8 +75,7 @@ router.get("/:poemId", async (req, res) => {
   }
 });
 
-// PUBLIC: ADD A COMMENT TO A POEM
-router.post("/:poemId", async (req, res) => {
+router.post("/:poemId", protectReader, async (req, res) => {
   try {
     if (!mongoose.isValidObjectId(req.params.poemId)) {
       return res.status(400).json({ message: "Invalid poem ID." });

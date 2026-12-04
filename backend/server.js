@@ -10,6 +10,8 @@ const connectDB = require("./config/db");
 const Admin = require("./models/Admin");
 
 const authRoutes = require("./routes/authRoutes");
+const readerAuthRoutes = require("./routes/readerAuthRoutes");
+const bookmarkRoutes = require("./routes/bookmarkRoutes");
 const poemRoutes = require("./routes/poemRoutes");
 const novelRoutes = require("./routes/novelRoutes");
 const commentRoutes = require("./routes/commentRoutes");
@@ -38,6 +40,8 @@ app.get("/", (req, res) => {
 
 // API ROUTES
 app.use("/api/auth", authRoutes);
+app.use("/api/reader", readerAuthRoutes);
+app.use("/api/bookmarks", bookmarkRoutes);
 app.use("/api/poems", poemRoutes);
 app.use("/api/novels", novelRoutes);
 app.use("/api/comments", commentRoutes);

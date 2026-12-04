@@ -23,6 +23,8 @@ import {
 
 import {
   getPoems,
+  getPoem,
+  getPoemImageUrl,
   addPoem,
   updatePoem,
   deletePoem,
@@ -43,9 +45,18 @@ import {
   markFeedbackRead,
   deleteFeedback,
 } from "../api/adminApi";
+import {
+  IMAGE_TYPES,
+  MAX_IMAGE_SIZE,
+  compressImageFile,
+} from "../utils/imageUpload";
 
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:5000";
 const NOVELS_PER_PAGE = 10;
+const DEFAULT_QUOTE_IMAGE =
+  "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='48'%20height='64'%20viewBox='0%200%2048%2064'%3E%3Crect%20width='48'%20height='64'%20fill='%23eff6ff'/%3E%3Ctext%20x='24'%20y='42'%20text-anchor='middle'%20font-family='Georgia,serif'%20font-size='30'%20fill='%2393c5fd'%3E%E2%80%9C%3C/text%3E%3C/svg%3E";
+const DEFAULT_POEM_IMAGE =
+  "data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='48'%20height='64'%20viewBox='0%200%2048%2064'%3E%3Crect%20width='48'%20height='64'%20fill='%23eff6ff'/%3E%3Ctext%20x='24'%20y='42'%20text-anchor='middle'%20font-family='Georgia,serif'%20font-size='30'%20fill='%2393c5fd'%3E%E2%9C%8E%3C/text%3E%3C/svg%3E";
 
 const getErrorMessage = (error, fallback) =>
   error?.response?.data?.message || error?.message || fallback;
@@ -91,49 +102,7 @@ const emptyQuote = {
   imageUrl: "",
 };
 
-const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"];
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
-const MAX_IMAGE_DIMENSION = 1200;
-const IMAGE_QUALITY = 0.8;
-
-const readImageAsDataUrl = (file) =>
-  new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ""));
-    reader.onerror = () => reject(new Error("Unable to read image."));
-    reader.readAsDataURL(file);
-  });
-
-const compressImage = async (file) => {
-  const dataUrl = await readImageAsDataUrl(file);
-
-  if (file.type === "image/gif") return dataUrl;
-
-  const image = new Image();
-
-  await new Promise((resolve, reject) => {
-    image.onload = resolve;
-    image.onerror = () => reject(new Error("Unable to read image."));
-    image.src = dataUrl;
-  });
-
-  const scale = Math.min(
-    1,
-    MAX_IMAGE_DIMENSION / Math.max(image.width, image.height),
-  );
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(image.width * scale));
-  canvas.height = Math.max(1, Math.round(image.height * scale));
-  const context = canvas.getContext("2d");
-
-  context.fillStyle = "#ffffff";
-  context.fillRect(0, 0, canvas.width, canvas.height);
-  context.drawImage(image, 0, 0, canvas.width, canvas.height);
-
-  return canvas.toDataURL("image/jpeg", IMAGE_QUALITY);
-};
-
-function ImageUploadField({ label, name, value, onChange, compress = false }) {
+function ImageUploadField({ label, name, value, onChange }) {
   const [error, setError] = useState("");
 
   const handleFileChange = async (event) => {
@@ -157,9 +126,7 @@ function ImageUploadField({ label, name, value, onChange, compress = false }) {
     setError("");
 
     try {
-      const imageData = compress
-        ? await compressImage(file)
-        : await readImageAsDataUrl(file);
+      const imageData = await compressImageFile(file);
 
       onChange(name, imageData);
     } catch {
@@ -303,7 +270,6 @@ function EditModal({ title, item, fields, imageField, saving, error, onClose, on
               name={imageField.name}
               value={form[imageField.name] || ""}
               onChange={handleImageChange}
-              compress={imageField.compress}
             />
           )}
 
@@ -343,7 +309,6 @@ const poemImageField = { name: "imageUrl", label: "Picture (optional)" };
 const novelImageField = {
   name: "coverImage",
   label: "Cover photo (optional)",
-  compress: true,
 };
 
 const quoteEditFields = [
@@ -374,7 +339,7 @@ function PoemManager() {
       setLoading(true);
 
       try {
-        const data = await getPoems();
+        const data = await getPoems({ omitImage: true });
 
         if (!cancelled) {
           setPoems(Array.isArray(data) ? data : []);
@@ -450,17 +415,22 @@ function PoemManager() {
     }
   };
 
-  const handleEdit = (poem) => {
-    setEditingId(poem._id);
-    setForm({
-      title: poem.title || "",
-      author: poem.author || "",
-      category: poem.category || "",
-      content: poem.content || "",
-      imageUrl: poem.imageUrl || "",
-    });
-    setError("");
-    setNotice("");
+  const handleEdit = async (poem) => {
+    try {
+      const fullPoem = await getPoem(poem._id);
+      setEditingId(fullPoem._id);
+      setForm({
+        title: fullPoem.title || "",
+        author: fullPoem.author || "",
+        category: fullPoem.category || "",
+        content: fullPoem.content || "",
+        imageUrl: fullPoem.imageUrl || "",
+      });
+      setError("");
+      setNotice("");
+    } catch (err) {
+      setError(getErrorMessage(err, "Unable to load poem."));
+    }
   };
 
   const handleDelete = async (poem) => {
@@ -482,6 +452,15 @@ function PoemManager() {
       setNotice("Poem deleted successfully.");
     } catch (err) {
       setError(getErrorMessage(err, "Unable to delete poem."));
+    }
+  };
+
+  const openPoem = async (poem) => {
+    try {
+      const fullPoem = await getPoem(poem._id);
+      setEditingPoem(fullPoem);
+    } catch (err) {
+      setError(getErrorMessage(err, "Unable to load poem."));
     }
   };
 
@@ -639,14 +618,30 @@ function PoemManager() {
                 <button
                   type="button"
                   className="admin-item-info admin-item-open"
-                  onClick={() => setEditingPoem(poem)}
+                  onClick={() => openPoem(poem)}
                   title="Open poem"
                 >
-                  <h3 translate="no">{poem.title}</h3>
-                  <p translate="no">
-                    {poem.author} &middot; {poem.category}
-                  </p>
-                  <p className="admin-item-preview" translate="no">{poem.content}</p>
+                  <div className="admin-novel-info">
+                    <div className="admin-novel-text">
+                      <h3 translate="no">{poem.title}</h3>
+                      <p translate="no">
+                        {poem.author} &middot; {poem.category}
+                      </p>
+                      <p className="admin-item-preview" translate="no">{poem.content}</p>
+                    </div>
+
+                    <img
+                      className="admin-novel-cover"
+                      src={getPoemImageUrl(poem._id)}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                      onError={(event) => {
+                        event.currentTarget.onerror = null;
+                        event.currentTarget.src = DEFAULT_POEM_IMAGE;
+                      }}
+                    />
+                  </div>
                 </button>
 
                 <div className="admin-item-actions">
@@ -963,9 +958,21 @@ function QuoteManager() {
                   onClick={() => setEditingQuote(quote)}
                   title="Open quote"
                 >
-                  <h3 translate="no">{quote.author}</h3>
-                  <p translate="no">{quote.category}</p>
-                  <p className="admin-item-preview" translate="no">{quote.text}</p>
+                  <div className="admin-novel-info">
+                    <div className="admin-novel-text">
+                      <h3 translate="no">{quote.author}</h3>
+                      <p translate="no">{quote.category}</p>
+                      <p className="admin-item-preview" translate="no">{quote.text}</p>
+                    </div>
+
+                    <img
+                      className="admin-novel-cover"
+                      src={getImageUrl(quote.imageUrl) || DEFAULT_QUOTE_IMAGE}
+                      alt=""
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  </div>
                 </button>
 
                 <div className="admin-item-actions">
@@ -1327,7 +1334,6 @@ function NovelManager() {
           name="coverImage"
           value={form.coverImage}
           onChange={handleImageChange}
-          compress
         />
 
         <div className="admin-chapters">
@@ -1700,7 +1706,7 @@ function Admin() {
     }
   };
 
-  const handleProfilePictureChange = (event) => {
+  const handleProfilePictureChange = async (event) => {
     const input = event.target;
     const file = input.files?.[0];
 
@@ -1708,16 +1714,12 @@ function Admin() {
 
     if (!file) return;
 
-    if (
-      !["image/png", "image/jpeg", "image/gif", "image/webp"].includes(
-        file.type
-      )
-    ) {
+    if (!IMAGE_TYPES.includes(file.type)) {
       setProfileError("Please choose a PNG, JPG, GIF, WEBP, or AVIF image.");
       return;
     }
 
-    if (file.size > 5 * 1024 * 1024) {
+    if (file.size > MAX_IMAGE_SIZE) {
       setProfileError("Image must be smaller than 5MB.");
       return;
     }
@@ -1726,26 +1728,16 @@ function Admin() {
     setProfileError("");
     setProfileNotice("");
 
-    const reader = new FileReader();
-
-    reader.onload = async () => {
-      try {
-        const data = await updateAdminProfile(String(reader.result || ""));
-        setAdmin(data.admin);
-        setProfileNotice("Profile picture updated.");
-      } catch (err) {
-        setProfileError(getErrorMessage(err, "Unable to save picture."));
-      } finally {
-        setProfileSaving(false);
-      }
-    };
-
-    reader.onerror = () => {
-      setProfileError("Unable to read image.");
+    try {
+      const image = await compressImageFile(file);
+      const data = await updateAdminProfile(image);
+      setAdmin(data.admin);
+      setProfileNotice("Profile picture updated.");
+    } catch (err) {
+      setProfileError(getErrorMessage(err, "Unable to read image."));
+    } finally {
       setProfileSaving(false);
-    };
-
-    reader.readAsDataURL(file);
+    }
   };
 
   if (checking) {
@@ -1785,7 +1777,7 @@ function Admin() {
                   <Camera size={12} />
                   <input
                     type="file"
-                    accept="image/png,image/jpeg,image/gif,image/webp"
+                    accept="image/png,image/jpeg,image/gif,image/webp,image/avif"
                     disabled={profileSaving}
                     onChange={handleProfilePictureChange}
                   />

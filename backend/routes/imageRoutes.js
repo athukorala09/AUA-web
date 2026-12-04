@@ -24,8 +24,8 @@ function createImageRouter(imageStorage = storage) {
 }
 
 function sendImage(res, value) {
-  // These book/poem URLs can change their image, so never cache them immutably.
-  res.set("Cache-Control", "no-cache");
+  // Images are compressed on upload; cache them for a day for fast revisits.
+  res.set("Cache-Control", "public, max-age=86400");
   if (storage.isImageId(value)) return res.redirect(302, `/api/images/${value}`);
   if (isExternalImage(value)) return res.redirect(302, value);
   if (typeof value === "string" && value.startsWith("data:")) {
@@ -33,6 +33,7 @@ function sendImage(res, value) {
     res.set("X-Content-Type-Options", "nosniff");
     return res.type(image.mime).send(image.buffer);
   }
+  res.removeHeader("Cache-Control");
   return res.status(404).json({ message: "Image not found." });
 }
 

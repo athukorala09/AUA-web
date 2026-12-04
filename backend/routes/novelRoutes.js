@@ -4,6 +4,7 @@ const Novel = require("../models/Novel");
 const Reaction = require("../models/Reaction");
 const protectAdmin = require("../middleware/authMiddleware");
 const { saveImageDocument, removeImage } = require("../services/imageDocuments");
+const { coverStorage } = require("../services/imageStorage");
 const { sendImage } = require("./imageRoutes");
 
 const router = express.Router();
@@ -244,7 +245,7 @@ router.get("/:id", async (req, res) => {
 // ADMIN: ADD NOVEL
 router.post("/", protectAdmin, async (req, res) => {
   try {
-    const novel = await saveImageDocument(new Novel(), req.body, "coverImage");
+    const novel = await saveImageDocument(new Novel(), req.body, "coverImage", coverStorage);
     res.status(201).json(novel);
   } catch (error) {
     res.status(400).json({
@@ -266,7 +267,7 @@ router.put("/:id", protectAdmin, async (req, res) => {
       return res.status(404).json({ message: "Novel not found." });
     }
 
-    await saveImageDocument(novel, req.body, "coverImage");
+    await saveImageDocument(novel, req.body, "coverImage", coverStorage);
     res.json(novel);
   } catch (error) {
     res.status(400).json({
@@ -288,7 +289,7 @@ router.delete("/:id", protectAdmin, async (req, res) => {
       return res.status(404).json({ message: "Novel not found." });
     }
 
-    await removeImage(novel.coverImage);
+    await removeImage(novel.coverImage, coverStorage);
     res.json({ message: "Novel deleted successfully." });
   } catch (error) {
     res.status(500).json({ message: "Unable to delete novel." });

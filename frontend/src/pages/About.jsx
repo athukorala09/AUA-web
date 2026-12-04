@@ -1,21 +1,27 @@
 
 import { useEffect, useState } from "react";
 import { Camera, Feather, Heart, BookOpen } from "lucide-react";
+import { useLanguage } from "../i18n/LanguageContext";
 
 import Footer from "../components/Footer";
+import OptimizedImage from "../components/OptimizedImage";
 import {
   getAboutStoryImage,
   getAdminSession,
   updateAboutStoryImage,
   getImageUrl,
 } from "../api/adminApi";
+import {
+  IMAGE_TYPES,
+  MAX_IMAGE_SIZE,
+  compressImageFile,
+} from "../utils/imageUpload";
 
 const DEFAULT_STORY_IMAGE =
   "https://images.unsplash.com/photo-1506880018603-83d5b814b5a6?auto=format&fit=crop&w=800&q=80";
-const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp", "image/avif"];
-const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 
 function About() {
+  const { t } = useLanguage();
   const [storyImage, setStoryImage] = useState(DEFAULT_STORY_IMAGE);
   const [isAdmin, setIsAdmin] = useState(false);
   const [imageSaving, setImageSaving] = useState(false);
@@ -44,7 +50,7 @@ function About() {
     };
   }, []);
 
-  const handleStoryImageChange = (event) => {
+  const handleStoryImageChange = async (event) => {
     const input = event.target;
     const file = input.files?.[0];
     input.value = "";
@@ -54,40 +60,32 @@ function About() {
     }
 
     if (!IMAGE_TYPES.includes(file.type)) {
-      alert("Please choose a PNG, JPG, GIF, WEBP, or AVIF image.");
+      alert(t("Please choose a PNG, JPG, GIF, WEBP, or AVIF image."));
       return;
     }
 
     if (file.size > MAX_IMAGE_SIZE) {
-      alert("Image must be smaller than 5MB.");
+      alert(t("Image must be smaller than 5MB."));
       return;
     }
 
-    const reader = new FileReader();
     const previousImage = storyImage;
 
-    reader.onload = async () => {
-      const nextImage = String(reader.result || "");
+    setImageSaving(true);
+
+    try {
+      const nextImage = await compressImageFile(file);
 
       setStoryImage(nextImage);
-      setImageSaving(true);
 
-      try {
-        const data = await updateAboutStoryImage(nextImage);
-        setStoryImage(data.image || nextImage);
-      } catch (error) {
-        setStoryImage(previousImage);
-        alert(error.message || "Unable to update My Story image.");
-      } finally {
-        setImageSaving(false);
-      }
-    };
-
-    reader.onerror = () => {
-      alert("Unable to read image.");
-    };
-
-    reader.readAsDataURL(file);
+      const data = await updateAboutStoryImage(nextImage);
+      setStoryImage(data.image || nextImage);
+    } catch (error) {
+      setStoryImage(previousImage);
+      alert(error.message || t("Unable to update My Story image."));
+    } finally {
+      setImageSaving(false);
+    }
   };
 
   return (
@@ -113,10 +111,12 @@ function About() {
       <section className="about-content">
 
         <div className="about-image">
-          <img
-            className="about-photo"
+          <OptimizedImage
+            className="about-photo-wrap"
+            imageClassName="about-photo"
             src={getImageUrl(storyImage)}
             alt="A writer holding a pen over a notebook"
+            eager
           />
           {isAdmin && (
             <label className="about-story-camera" title="Change My Story image">

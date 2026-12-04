@@ -93,6 +93,8 @@ router.get("/about-image", async (req, res) => {
       "aboutStoryImage"
     );
 
+    res.set("Cache-Control", "public, max-age=86400");
+
     res.status(200).json({
       image: admin?.aboutStoryImage || "",
     });

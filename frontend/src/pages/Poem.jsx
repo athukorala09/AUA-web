@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,6 +15,8 @@ import {
 } from "lucide-react";
 
 import Footer from "../components/Footer";
+import OptimizedImage from "../components/OptimizedImage";
+import { useReaderAuth } from "../auth/ReaderAuthContext";
 import {
   getPoem,
   getPoemImageUrl,
@@ -75,6 +77,8 @@ function Poem() {
   const [query, setQuery] = useState("");
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [selectedPoem, setSelectedPoem] = useState(null);
+  const [poemLoading, setPoemLoading] = useState(false);
+  const [poemError, setPoemError] = useState("");
   const [showAll, setShowAll] = useState(false);
   const [loadingMore, setLoadingMore] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState("");
@@ -83,6 +87,8 @@ function Poem() {
   const [myReactions, setMyReactions] = useState({});
   const [reactionCounts, setReactionCounts] = useState({});
   const [shareMessage, setShareMessage] = useState("");
+  const { reader, ready } = useReaderAuth();
+  const navigate = useNavigate();
 
   useEffect(() => {
     let cancelled = false;
@@ -168,23 +174,68 @@ function Poem() {
 
     if (!match) return;
 
+    const id = match[1];
     let cancelled = false;
 
-    getPoem(match[1])
-      .then((poem) => {
-        if (!cancelled) {
-          setSelectedPoem({ ...poem, hasImage: Boolean(poem.imageUrl) });
-        }
-      })
-      .catch(() => {});
+    Promise.resolve().then(() => {
+      if (cancelled) return;
+
+      setSelectedPoem({ _id: id });
+      setPoemLoading(true);
+      setPoemError("");
+
+      return getPoem(id)
+        .then((poem) => {
+          if (!cancelled) {
+            setSelectedPoem({ ...poem, hasImage: Boolean(poem.imageUrl) });
+          }
+        })
+        .catch((err) => {
+          if (!cancelled) {
+            setPoemError(err.message || "Unable to load this poem.");
+          }
+        })
+        .finally(() => {
+          if (!cancelled) {
+            setPoemLoading(false);
+          }
+        });
+    });
 
     return () => {
       cancelled = true;
     };
   }, []);
 
+  const openPoem = async (poem) => {
+    setSelectedPoem({
+      ...poem,
+      reactionCount: poem.reactionCount ?? reactionCounts[poem._id] ?? 0,
+    });
+    setPoemLoading(true);
+    setPoemError("");
+
+    try {
+      const full = await getPoem(poem._id);
+
+      setSelectedPoem((current) => ({
+        ...current,
+        ...full,
+        hasImage: Boolean(full.imageUrl),
+        reactionCount:
+          reactionCounts[poem._id] ?? full.reactionCount ?? 0,
+      }));
+    } catch (err) {
+      setPoemError(err.message || "Unable to load this poem.");
+    } finally {
+      setPoemLoading(false);
+    }
+  };
+
   const closePoem = () => {
     setSelectedPoem(null);
+    setPoemLoading(false);
+    setPoemError("");
 
     if (window.location.hash.startsWith("#poem-")) {
       window.history.replaceState(
@@ -234,6 +285,13 @@ function Poem() {
   }, [shareMessage]);
 
   const toggleReaction = async (poem, reactionId) => {
+    if (!ready) return;
+
+    if (!reader) {
+      navigate("/reader/login?redirect=%2Fpoems");
+      return;
+    }
+
     const previous = myReactions[poem._id] || "";
     const next = previous === reactionId ? "" : reactionId;
 
@@ -452,7 +510,7 @@ function Poem() {
                 >
                   <button
                     type="button"
-                    onClick={() => setSelectedPoem(poem)}
+                    onClick={() => openPoem(poem)}
                     className="flex flex-1 flex-col text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-200"
                   >
                     <div
@@ -463,30 +521,13 @@ function Poem() {
                       }`}
                     >
                       {poem.hasImage && (
-                        <>
-                          <img
-                            src={getPoemImageUrl(poem._id)}
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                            className="absolute inset-0 h-full w-full object-cover transition duration-500 group-hover:scale-105"
-                          />
-                          <div className="absolute inset-0 bg-slate-900/35" />
-                        </>
-                      )}
-                      <div className="absolute inset-0 bg-gradient-to-t from-slate-900/25 to-transparent" />
-                      <div className="relative flex h-full items-center justify-center gap-3 text-blue-50">
-                        <Feather
-                          size={30}
-                          strokeWidth={1.2}
-                          className="drop-shadow"
+                        <OptimizedImage
+                          src={getPoemImageUrl(poem._id)}
+                          alt=""
+                          className="absolute inset-0"
+                          imageClassName="h-full w-full object-cover transition duration-500 group-hover:scale-105"
                         />
-                        {poem.category && (
-                          <span translate="no" className="rounded-full border border-white/30 bg-white/10 px-3 py-1 text-[10px] font-bold uppercase tracking-[0.18em] backdrop-blur">
-                            {poem.category}
-                          </span>
-                        )}
-                      </div>
+                      )}
                     </div>
 
                     <div className="flex flex-1 flex-col p-6">
@@ -604,12 +645,12 @@ function Poem() {
               }`}
             >
               {selectedPoem.hasImage && (
-                <img
+                <OptimizedImage
                   src={getPoemImageUrl(selectedPoem._id)}
                   alt={`${selectedPoem.title} image`}
-                  loading="lazy"
-                  decoding="async"
-                  className="absolute inset-0 h-full w-full object-cover"
+                  className="absolute inset-0"
+                  imageClassName="h-full w-full object-cover"
+                  eager
                 />
               )}
               <div className="absolute inset-0 bg-gradient-to-t from-slate-950/80 via-slate-950/10 to-transparent md:bg-gradient-to-br" />
@@ -625,10 +666,13 @@ function Poem() {
                     translate="no"
                     className="mt-3 font-serif text-2xl leading-tight text-white sm:text-3xl md:text-4xl"
                   >
-                    {selectedPoem.title}
+                    {selectedPoem.title || (poemLoading ? "Loading poem..." : "Poem")}
                   </h2>
                   <p className="mt-2 text-sm font-semibold text-blue-100">
-                    By <span translate="no">{selectedPoem.author}</span>
+                    By{" "}
+                    <span translate="no">
+                      {selectedPoem.author || (poemLoading ? "..." : "Unknown")}
+                    </span>
                   </p>
                 </div>
               </div>
@@ -648,8 +692,36 @@ function Poem() {
 
               <div className="my-5 h-px shrink-0 bg-gradient-to-r from-blue-200 via-slate-200 to-transparent" />
 
-              <div translate="no" className="notranslate mx-auto min-h-0 w-full max-w-xl flex-1 overflow-hidden whitespace-pre-line font-serif text-[clamp(11px,1.7vh,18px)] leading-[1.75] text-slate-700">
-                {selectedPoem.content}
+              <div className="mx-auto min-h-0 w-full max-w-xl flex-1 overflow-y-auto pr-1">
+                {poemLoading ? (
+                  <div
+                    role="status"
+                    className="flex h-full min-h-[160px] items-center justify-center gap-3 text-sm font-semibold text-slate-500"
+                  >
+                    <span className="h-4 w-4 animate-spin rounded-full border-2 border-blue-200 border-t-blue-600" />
+                    Loading poem...
+                  </div>
+                ) : poemError ? (
+                  <div
+                    role="alert"
+                    className="flex h-full min-h-[160px] flex-col items-center justify-center gap-2 rounded-2xl border border-red-100 bg-red-50 px-6 py-10 text-center"
+                  >
+                    <p className="text-sm font-bold text-red-600">
+                      {poemError}
+                    </p>
+                    <p className="text-xs text-red-500">
+                      This poem may have been removed or is no longer available.
+                    </p>
+                  </div>
+                ) : (
+                  <div
+                    translate="no"
+                    className="notranslate whitespace-pre-wrap font-serif text-[15px] leading-8 text-slate-700 sm:text-base"
+                    style={{ wordBreak: "break-word", overflowWrap: "break-word" }}
+                  >
+                    {selectedPoem.content || "This poem has no content yet."}
+                  </div>
+                )}
               </div>
 
               <div className="mt-4 flex shrink-0 items-center gap-2 border-t border-slate-100 pt-4">

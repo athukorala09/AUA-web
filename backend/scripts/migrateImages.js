@@ -5,13 +5,13 @@ const Novel = require("../models/Novel");
 const Poem = require("../models/Poem");
 const Admin = require("../models/Admin");
 const { saveImageDocument } = require("../services/imageDocuments");
-const { storage } = require("../services/imageStorage");
+const { storage, coverStorage } = require("../services/imageStorage");
 const { retryMongoRead, isTransientMongoError } = require("../services/mongoRetry");
 
 const imageModels = [
-  [Novel, ["coverImage"]],
-  [Poem, ["imageUrl"]],
-  [Admin, ["profilePicture", "aboutStoryImage"]],
+  [Novel, ["coverImage"], coverStorage],
+  [Poem, ["imageUrl"], coverStorage],
+  [Admin, ["profilePicture", "aboutStoryImage"], storage],
 ];
 
 async function* migrationDocuments(Model, fields, options) {
@@ -51,14 +51,14 @@ async function* migrationDocuments(Model, fields, options) {
 
 async function migrateImageDocuments(models = imageModels, { imageStorage = storage, logger = console, retryOptions = {} } = {}) {
   const result = { migrated: 0, failed: [] };
-  for (const [Model, fields] of models) {
+  for (const [Model, fields, modelStorage = imageStorage] of models) {
     for await (const document of migrationDocuments(Model, fields, { ...retryOptions, logger })) {
       for (const field of fields) {
         const value = document[field];
         if (typeof value !== "string" || !value.startsWith("data:")) continue;
         const record = `${Model.modelName} ${document._id} ${field}`;
         try {
-          await saveImageDocument(document, { [field]: value }, field, imageStorage);
+          await saveImageDocument(document, { [field]: value }, field, modelStorage);
           result.migrated += 1;
           logger.log(`Migrated ${record}`);
         } catch (error) {

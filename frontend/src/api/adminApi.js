@@ -31,8 +31,9 @@ const request = async (path, options = {}) => {
 };
 
 // Poems
-export const getPoems = async () => {
-  return request("/poems");
+export const getPoems = async ({ omitImage = false } = {}) => {
+  const query = omitImage ? "?omitImage=1" : "";
+  return request(`/poems${query}`);
 };
 
 export const getPoemPreviews = async ({
@@ -231,6 +232,53 @@ export const updateAboutStoryImage = async (image) => {
   return request("/auth/about-image", {
     method: "PUT",
     body: JSON.stringify({ image }),
+  });
+};
+
+// Reader accounts
+export const registerReader = async ({ name, email, password }) => {
+  return request("/reader/register", {
+    method: "POST",
+    body: JSON.stringify({ name, email, password }),
+  });
+};
+
+export const loginReader = async ({ email, password }) => {
+  return request("/reader/login", {
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
+};
+
+export const getReaderSession = async () => {
+  return request("/reader/me");
+};
+
+export const readerLogout = async () => {
+  return request("/reader/logout", {
+    method: "POST",
+  });
+};
+
+// Bookmarks
+export const getBookmarks = async () => {
+  return request("/bookmarks");
+};
+
+export const getBookmark = async (novelId) => {
+  return request(`/bookmarks/${novelId}`);
+};
+
+export const saveBookmark = async (novelId, progress) => {
+  return request(`/bookmarks/${novelId}`, {
+    method: "PUT",
+    body: JSON.stringify(progress),
+  });
+};
+
+export const removeBookmark = async (novelId) => {
+  return request(`/bookmarks/${novelId}`, {
+    method: "DELETE",
   });
 };
 

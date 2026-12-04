@@ -1,9 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Bookmark,
+  BookmarkCheck,
   ChevronLeft,
   ChevronRight,
   Frown,
@@ -17,13 +19,19 @@ import {
 } from "lucide-react";
 
 import Footer from "../components/Footer";
+import OptimizedImage from "../components/OptimizedImage";
+import { useReaderAuth } from "../auth/ReaderAuthContext";
 import {
   addNovelComment,
+  getBookmark,
+  getBookmarks,
   getNovel,
   getNovelComments,
   getNovelCoverUrl,
   getNovelPreviews,
   getReactions,
+  removeBookmark,
+  saveBookmark,
   setReaction,
 } from "../api/adminApi";
 
@@ -116,12 +124,14 @@ const buildReaderPages = (novel) => {
     return splitChapterPages(description).map((content) => ({
       title: "",
       content,
+      chapterIndex: 0,
+      chapterTitle: "",
     }));
   }
 
   const pages = [];
 
-  chapters.forEach((chapter) => {
+  chapters.forEach((chapter, chapterIndex) => {
     const parts = splitChapterPages(chapter.content);
 
     parts.forEach((content, index) => {
@@ -131,6 +141,8 @@ const buildReaderPages = (novel) => {
             ? `${chapter.title} (${index + 1}/${parts.length})`
             : chapter.title,
         content,
+        chapterIndex,
+        chapterTitle: chapter.title,
       });
     });
   });
@@ -167,6 +179,7 @@ function Novel() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [debouncedQuery, setDebouncedQuery] = useState("");
   const [selectedNovel, setSelectedNovel] = useState(null);
+  const [novelLoaded, setNovelLoaded] = useState(false);
   const [reading, setReading] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
   const readerPageRef = useRef(null);
@@ -180,6 +193,19 @@ function Novel() {
   const [myReactions, setMyReactions] = useState({});
   const [reactionCounts, setReactionCounts] = useState({});
   const [shareMessage, setShareMessage] = useState("");
+  const [bookmarks, setBookmarks] = useState({});
+  const [bookmarksReaderId, setBookmarksReaderId] = useState(null);
+  const [bookmarkSaving, setBookmarkSaving] = useState(false);
+  const [bookmarkMessage, setBookmarkMessage] = useState("");
+  const scrollTopRef = useRef(0);
+  const pendingResumeRef = useRef(null);
+  const pendingScrollRef = useRef(null);
+  const { reader, ready } = useReaderAuth();
+  const location = useLocation();
+  const navigate = useNavigate();
+  const locationRef = useRef(location);
+  const navigateRef = useRef(navigate);
+  const openNovelRef = useRef(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -216,13 +242,64 @@ function Novel() {
     };
   }, [clientId]);
 
-  const openNovel = async (novel) => {
+  useEffect(() => {
+    if (!reader) return;
+
+    let cancelled = false;
+
+    getBookmarks()
+      .then((data) => {
+        if (cancelled) return;
+
+        const next = {};
+
+        (Array.isArray(data.bookmarks) ? data.bookmarks : []).forEach(
+          (bookmark) => {
+            next[bookmark.novelId] = bookmark;
+          }
+        );
+
+        setBookmarks(next);
+        setBookmarksReaderId(String(reader._id));
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, [reader]);
+
+  const openNovel = async (novel, resume = null) => {
     setSelectedNovel(novel);
-    setReading(false);
+    setNovelLoaded(false);
+    setReading(Boolean(resume));
     setPageIndex(0);
+    scrollTopRef.current = 0;
+    pendingResumeRef.current = resume
+      ? {
+          pageIndex: Number(resume.pageIndex) || 0,
+          scrollTop: Number(resume.scrollTop) || 0,
+        }
+      : null;
+    pendingScrollRef.current = null;
     setCommentName("");
     setCommentText("");
     setCommentError("");
+    setBookmarkMessage("");
+
+    if (reader) {
+      getBookmark(novel._id)
+        .then((data) => {
+          if (data.bookmark) {
+            setBookmarks((current) => ({
+              ...current,
+              [novel._id]: data.bookmark,
+            }));
+            setBookmarksReaderId(String(reader._id));
+          }
+        })
+        .catch(() => {});
+    }
 
     try {
       const [fullNovel, comments] = await Promise.all([
@@ -238,11 +315,13 @@ function Novel() {
             }
           : current,
       );
+      setNovelLoaded(true);
       setCommentsByNovel((current) => ({
         ...current,
         [novel._id]: Array.isArray(comments) ? comments : [],
       }));
     } catch {
+      setNovelLoaded(true);
       setCommentsByNovel((current) => ({
         ...current,
         [novel._id]: current[novel._id] || [],
@@ -252,7 +331,12 @@ function Novel() {
 
   const closeNovel = () => {
     setSelectedNovel(null);
+    setNovelLoaded(false);
     setReading(false);
+    setBookmarkMessage("");
+    scrollTopRef.current = 0;
+    pendingResumeRef.current = null;
+    pendingScrollRef.current = null;
 
     if (window.location.hash.startsWith("#novel-")) {
       window.history.replaceState(
@@ -308,11 +392,35 @@ function Novel() {
   }, [debouncedQuery, selectedCategory, sortBy]);
 
   useEffect(() => {
+    locationRef.current = location;
+    navigateRef.current = navigate;
+    openNovelRef.current = openNovel;
+  });
+
+  useEffect(() => {
+    const resume = locationRef.current.state?.resumeBookmark;
     const match = /^#novel-(.+)$/.exec(window.location.hash);
+
+    if (resume?.novelId) {
+      const resumeData = resume;
+
+      queueMicrotask(() => {
+        openNovelRef.current(
+          { _id: resumeData.novelId, ...(resumeData.novel || {}) },
+          resumeData
+        );
+        navigateRef.current(locationRef.current.pathname, {
+          replace: true,
+          state: null,
+        });
+      });
+
+      return;
+    }
 
     if (!match) return;
 
-    const timer = setTimeout(() => openNovel({ _id: match[1] }), 0);
+    const timer = setTimeout(() => openNovelRef.current({ _id: match[1] }), 0);
 
     return () => clearTimeout(timer);
   }, []);
@@ -375,6 +483,44 @@ function Novel() {
   const chapterCount = selectedNovel
     ? (selectedNovel.chapterCount ?? (selectedNovel.chapters || []).length)
     : 0;
+  const readerBookmarks =
+    reader && bookmarksReaderId === String(reader._id) ? bookmarks : {};
+  const currentBookmark = selectedNovel
+    ? readerBookmarks[selectedNovel._id] || null
+    : null;
+
+  useEffect(() => {
+    if (!reading || !novelLoaded || !selectedNovel || !readerPages.length) return;
+
+    const pending = pendingResumeRef.current;
+
+    if (!pending) return;
+
+    pendingResumeRef.current = null;
+    pendingScrollRef.current = pending.scrollTop;
+
+    const index = Math.max(
+      0,
+      Math.min(pending.pageIndex, readerPages.length - 1)
+    );
+
+    setPageIndex(index);
+  }, [reading, novelLoaded, selectedNovel, readerPages]);
+
+  useEffect(() => {
+    if (!reading || pendingScrollRef.current === null) return;
+
+    const scrollTop = pendingScrollRef.current;
+    pendingScrollRef.current = null;
+
+    const frame = requestAnimationFrame(() => {
+      if (readerPageRef.current) {
+        readerPageRef.current.scrollTop = scrollTop;
+      }
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [reading, pageIndex, selectedNovel]);
 
   const handleSeeMore = async () => {
     if (loadingMore || debouncedQuery || novels.length >= total) return;
@@ -411,6 +557,13 @@ function Novel() {
   }, [shareMessage]);
 
   const toggleReaction = async (novel, reactionId) => {
+    if (!ready) return;
+
+    if (!reader) {
+      navigate("/reader/login?redirect=%2Fnovels");
+      return;
+    }
+
     const previous = myReactions[novel._id] || "";
     const next = previous === reactionId ? "" : reactionId;
 
@@ -468,9 +621,82 @@ function Novel() {
     }
   };
 
+  useEffect(() => {
+    if (!bookmarkMessage) return;
+
+    const timer = setTimeout(() => setBookmarkMessage(""), 3000);
+
+    return () => clearTimeout(timer);
+  }, [bookmarkMessage]);
+
+  const handleSaveBookmark = async () => {
+    if (!reader) {
+      setBookmarkMessage("Sign in to save your place.");
+      return;
+    }
+
+    if (!selectedNovel) return;
+
+    setBookmarkSaving(true);
+
+    try {
+      const page = currentPage || {};
+      const data = await saveBookmark(selectedNovel._id, {
+        pageIndex,
+        scrollTop: scrollTopRef.current,
+        chapterIndex: Number.isInteger(page.chapterIndex)
+          ? page.chapterIndex
+          : 0,
+        chapterTitle: page.chapterTitle || page.title || "",
+      });
+
+      setBookmarks((current) => ({
+        ...current,
+        [selectedNovel._id]: data.bookmark,
+      }));
+      setBookmarksReaderId(String(reader._id));
+      setBookmarkMessage("Bookmark saved.");
+    } catch (err) {
+      setBookmarkMessage(err.message || "Unable to save bookmark.");
+    } finally {
+      setBookmarkSaving(false);
+    }
+  };
+
+  const handleRemoveBookmark = async () => {
+    if (!selectedNovel) return;
+
+    setBookmarkSaving(true);
+
+    try {
+      await removeBookmark(selectedNovel._id);
+      setBookmarks((current) => {
+        const next = { ...current };
+        delete next[selectedNovel._id];
+        return next;
+      });
+      setBookmarkMessage("Bookmark removed.");
+    } catch (err) {
+      setBookmarkMessage(err.message || "Unable to remove bookmark.");
+    } finally {
+      setBookmarkSaving(false);
+    }
+  };
+
+  const resumeBookmark = (bookmark) => {
+    const novel = bookmark.novel || { _id: bookmark.novelId };
+
+    if (novel._id) {
+      setBookmarks((current) => ({ ...current, [novel._id]: bookmark }));
+      if (reader) setBookmarksReaderId(String(reader._id));
+      openNovel(novel, bookmark);
+    }
+  };
+
   const startReading = () => {
     setReading(true);
     setPageIndex(0);
+    scrollTopRef.current = 0;
   };
 
   const scrollReaderToTop = () => {
@@ -478,11 +704,13 @@ function Novel() {
   };
 
   const goToPreviousPage = () => {
+    scrollTopRef.current = 0;
     setPageIndex((index) => Math.max(0, index - 1));
     scrollReaderToTop();
   };
 
   const goToNextPage = () => {
+    scrollTopRef.current = 0;
     setPageIndex((index) => Math.min(index + 1, readerPages.length - 1));
     scrollReaderToTop();
   };
@@ -491,6 +719,13 @@ function Novel() {
     event.preventDefault();
 
     if (!selectedNovel) return;
+
+    if (!ready) return;
+
+    if (!reader) {
+      navigate("/reader/login?redirect=%2Fnovels");
+      return;
+    }
 
     if (!commentName.trim() || !commentText.trim()) {
       setCommentError("Please enter your name and a comment.");
@@ -654,12 +889,11 @@ function Novel() {
                     >
                       <div className="novel-cover">
                         {novel.hasCover && (
-                          <img
-                            className="novel-cover-img"
+                          <OptimizedImage
+                            className="absolute inset-0"
+                            imageClassName="novel-cover-img"
                             src={getNovelCoverUrl(novel._id)}
                             alt={`${novel.title} cover`}
-                            loading="lazy"
-                            decoding="async"
                           />
                         )}
                       </div>
@@ -680,13 +914,26 @@ function Novel() {
                         <span translate="no">{novel.author}</span> &middot;{" "}
                         {novel.chapterCount ?? (novel.chapters || []).length} chapters
                       </span>
-                      <button
-                        type="button"
-                        className="novel-read-btn"
-                        onClick={() => openNovel(novel)}
-                      >
-                        View Details
-                      </button>
+                      {readerBookmarks[novel._id] ? (
+                        <button
+                          type="button"
+                          className="novel-read-btn novel-continue-btn"
+                          onClick={() =>
+                            resumeBookmark(readerBookmarks[novel._id])
+                          }
+                        >
+                          Continue Reading
+                          <ArrowRight size={15} />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="novel-read-btn"
+                          onClick={() => openNovel(novel)}
+                        >
+                          View Details
+                        </button>
+                      )}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 border-t border-slate-200 px-6 py-4">
@@ -777,12 +1024,12 @@ function Novel() {
             {!reading ? (
               <>
                 {selectedNovel.hasCover && (
-                  <img
-                    className="novel-modal-image"
+                  <OptimizedImage
+                    className="novel-modal-image-wrap"
+                    imageClassName="novel-modal-image"
                     src={getNovelCoverUrl(selectedNovel._id)}
                     alt={`${selectedNovel.title} cover`}
-                    loading="lazy"
-                    decoding="async"
+                    eager
                   />
                 )}
 
@@ -814,6 +1061,17 @@ function Novel() {
                 </div>
 
                 <div className="novel-modal-actions">
+                  {currentBookmark && (
+                    <button
+                      type="button"
+                      className="novel-read-btn novel-continue-btn"
+                      onClick={() => resumeBookmark(currentBookmark)}
+                    >
+                      Continue Reading
+                      <BookmarkCheck size={15} />
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     className="novel-read-btn"
@@ -870,33 +1128,41 @@ function Novel() {
                 <div className="novel-detail-comments">
                   <h3>Comments</h3>
 
-                  <form
-                    className="novel-comment-form"
-                    onSubmit={handleCommentSubmit}
-                  >
-                    <input
-                      type="text"
-                      value={commentName}
-                      onChange={(event) => setCommentName(event.target.value)}
-                      placeholder="Your name"
-                      maxLength={80}
-                      aria-label="Your name"
-                    />
-                    <textarea
-                      value={commentText}
-                      onChange={(event) => setCommentText(event.target.value)}
-                      placeholder="Write a comment..."
-                      rows={2}
-                      maxLength={1000}
-                      aria-label="Comment"
-                    />
-                    {commentError && (
-                      <p className="novel-comment-error">{commentError}</p>
-                    )}
-                    <button type="submit" disabled={commentSaving}>
-                      {commentSaving ? "Posting..." : "Post Comment"}
-                    </button>
-                  </form>
+                  {ready && !reader ? (
+                    <p className="novel-modal-empty">
+                      <Link to="/reader/login?redirect=%2Fnovels">
+                        Sign in to add a comment.
+                      </Link>
+                    </p>
+                  ) : (
+                    <form
+                      className="novel-comment-form"
+                      onSubmit={handleCommentSubmit}
+                    >
+                      <input
+                        type="text"
+                        value={commentName}
+                        onChange={(event) => setCommentName(event.target.value)}
+                        placeholder="Your name"
+                        maxLength={80}
+                        aria-label="Your name"
+                      />
+                      <textarea
+                        value={commentText}
+                        onChange={(event) => setCommentText(event.target.value)}
+                        placeholder="Write a comment..."
+                        rows={2}
+                        maxLength={1000}
+                        aria-label="Comment"
+                      />
+                      {commentError && (
+                        <p className="novel-comment-error">{commentError}</p>
+                      )}
+                      <button type="submit" disabled={commentSaving}>
+                        {commentSaving ? "Posting..." : "Post Comment"}
+                      </button>
+                    </form>
+                  )}
 
                   {selectedComments.length > 0 ? (
                     <div className="novel-comment-list">
@@ -931,9 +1197,72 @@ function Novel() {
                   <span className="novel-book-author">
                     By <span translate="no">{selectedNovel.author}</span>
                   </span>
+
+                  <div className="novel-bookmark-controls">
+                    {reader ? (
+                      <>
+                        <button
+                          type="button"
+                          className={
+                            currentBookmark
+                              ? "novel-bookmark-btn active"
+                              : "novel-bookmark-btn"
+                          }
+                          onClick={handleSaveBookmark}
+                          disabled={bookmarkSaving}
+                          title="Save current reading position"
+                        >
+                          {currentBookmark ? (
+                            <BookmarkCheck size={15} />
+                          ) : (
+                            <Bookmark size={15} />
+                          )}
+                          {bookmarkSaving
+                            ? "Saving..."
+                            : currentBookmark
+                              ? "Update Bookmark"
+                              : "Bookmark"}
+                        </button>
+
+                        {currentBookmark && (
+                          <button
+                            type="button"
+                            className="novel-bookmark-remove"
+                            onClick={handleRemoveBookmark}
+                            disabled={bookmarkSaving}
+                            title="Remove bookmark"
+                          >
+                            <X size={14} />
+                            Remove
+                          </button>
+                        )}
+                      </>
+                    ) : (
+                      <Link
+                        to="/reader/login?redirect=%2Fnovels"
+                        className="novel-bookmark-btn"
+                        title="Sign in to save your place"
+                      >
+                        <Bookmark size={15} />
+                        Sign in to bookmark
+                      </Link>
+                    )}
+                  </div>
                 </div>
 
-                <div className="novel-book-page" ref={readerPageRef}>
+                {bookmarkMessage && (
+                  <p className="novel-bookmark-status" role="status">
+                    {bookmarkMessage}
+                  </p>
+                )}
+
+                <div
+                  className="novel-book-page"
+                  ref={readerPageRef}
+                  onScroll={(event) => {
+                    scrollTopRef.current = event.currentTarget.scrollTop;
+                  }}
+                >
                   <span className="novel-category" translate="no">{selectedNovel.category}</span>
                   <h2 id="novel-modal-title" className="novel-book-title" translate="no">
                     {selectedNovel.title}

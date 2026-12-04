@@ -1,6 +1,7 @@
 const express = require("express");
 const mongoose = require("mongoose");
 const Reaction = require("../models/Reaction");
+const protectReader = require("../middleware/readerAuthMiddleware");
 
 const router = express.Router();
 
@@ -50,7 +51,7 @@ router.get("/:targetType", async (req, res) => {
   }
 });
 
-router.put("/", async (req, res) => {
+router.put("/", protectReader, async (req, res) => {
   try {
     const targetType = normalizeTargetType(req.body?.targetType);
 

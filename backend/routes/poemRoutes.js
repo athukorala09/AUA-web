@@ -4,6 +4,7 @@ const Poem = require("../models/Poem");
 const Reaction = require("../models/Reaction");
 const protectAdmin = require("../middleware/authMiddleware");
 const { saveImageDocument, removeImage } = require("../services/imageDocuments");
+const { coverStorage } = require("../services/imageStorage");
 const { sendImage } = require("./imageRoutes");
 
 const router = express.Router();
@@ -158,7 +159,9 @@ router.get("/:id/image", async (req, res) => {
 // PUBLIC: GET ALL POEMS
 router.get("/", async (req, res) => {
   try {
-    const poems = await Poem.find().sort({ createdAt: -1 });
+    const query = Poem.find().sort({ createdAt: -1 });
+    if (req.query.omitImage === "1") query.select("-imageUrl");
+    const poems = await query.lean();
     res.json(poems);
   } catch (error) {
     res.status(500).json({ message: "Unable to load poems." });
@@ -192,7 +195,7 @@ router.get("/:id", async (req, res) => {
 // ADMIN: ADD POEM
 router.post("/", protectAdmin, async (req, res) => {
   try {
-    const poem = await saveImageDocument(new Poem(), req.body, "imageUrl");
+    const poem = await saveImageDocument(new Poem(), req.body, "imageUrl", coverStorage);
     res.status(201).json(poem);
   } catch (error) {
     res.status(400).json({
@@ -214,7 +217,7 @@ router.put("/:id", protectAdmin, async (req, res) => {
       return res.status(404).json({ message: "Poem not found." });
     }
 
-    await saveImageDocument(poem, req.body, "imageUrl");
+    await saveImageDocument(poem, req.body, "imageUrl", coverStorage);
     res.json(poem);
   } catch (error) {
     res.status(400).json({
@@ -236,7 +239,7 @@ router.delete("/:id", protectAdmin, async (req, res) => {
       return res.status(404).json({ message: "Poem not found." });
     }
 
-    await removeImage(poem.imageUrl);
+    await removeImage(poem.imageUrl, coverStorage);
     res.json({ message: "Poem deleted successfully." });
   } catch (error) {
     res.status(500).json({ message: "Unable to delete poem." });
