@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { Feather, BookOpen, PenLine, Quote, ArrowRight } from "lucide-react";
 
 import Footer from "../components/Footer";
+import HeroParticles from "../components/HeroParticles";
 
 function Home() {
   return (
@@ -10,7 +11,7 @@ function Home() {
 
       
 {/* Hero Section */}
-<section className="hero">
+<section className="hero hero--starlight">
 
   <video
     className="hero-background-video"
@@ -28,6 +29,8 @@ function Home() {
   </video>
 
   <div className="hero-overlay"></div>
+
+  <HeroParticles />
 
   <div className="hero-content">
 
