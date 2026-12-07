@@ -85,7 +85,7 @@ test("authenticated HTTP upload/edit/delete flows persist Base64 image fields", 
     const imageResponse = await request(`${url}/${imageRoute}`);
     assert.equal(imageResponse.status, 200);
     assert.match(imageResponse.headers.get("content-type") || "", /image\/png/);
-    assert.match(imageResponse.headers.get("cache-control") || "", /public, max-age=86400/);
+    assert.match(imageResponse.headers.get("cache-control") || "", /no-store/);
     assert.equal((await request(url, "PUT", { title: "Edited" })).status, 200);
     assert.equal(database.get(Model).get(document._id)[field], IMAGE);
     assert.equal((await request(url, "DELETE")).status, 200);
