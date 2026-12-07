@@ -18,11 +18,15 @@ import {
   X,
 } from "lucide-react";
 
+import * as pdfjsLib from "pdfjs-dist";
+import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
+
 import Footer from "../components/Footer";
 import OptimizedImage from "../components/OptimizedImage";
 import { useReaderAuth } from "../auth/ReaderAuthContext";
 import {
   addNovelComment,
+  fetchNovelPdf,
   getBookmark,
   getBookmarks,
   getNovel,
@@ -35,6 +39,8 @@ import {
   setReaction,
 } from "../api/adminApi";
 
+pdfjsLib.GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
+
 const NOVEL_CATEGORIES = [
   "Romantic",
   "Sadness",
@@ -44,6 +50,7 @@ const NOVEL_CATEGORIES = [
   "crime",
   "Nature",
   "Adventure",
+  "Dystopian"
 ];
 
 const REACTION_CLIENT_KEY = "aua-reaction-client-id";
@@ -182,6 +189,15 @@ function Novel() {
   const [novelLoaded, setNovelLoaded] = useState(false);
   const [reading, setReading] = useState(false);
   const [pageIndex, setPageIndex] = useState(0);
+  const [pdfDoc, setPdfDoc] = useState(null);
+  const [pdfPage, setPdfPage] = useState(1);
+  const [pdfPages, setPdfPages] = useState(0);
+  const [pdfZoom, setPdfZoom] = useState(1);
+  const [pdfLoading, setPdfLoading] = useState(false);
+  const [pdfError, setPdfError] = useState("");
+  const pdfCanvasRef = useRef(null);
+  const pdfDocRef = useRef(null);
+  const pdfRenderRef = useRef(null);
   const readerPageRef = useRef(null);
   const [commentName, setCommentName] = useState("");
   const [commentText, setCommentText] = useState("");
@@ -206,6 +222,7 @@ function Novel() {
   const locationRef = useRef(location);
   const navigateRef = useRef(navigate);
   const openNovelRef = useRef(null);
+  const isPdfNovel = Boolean(selectedNovel?.hasPdf);
 
   useEffect(() => {
     let cancelled = false;
@@ -274,6 +291,11 @@ function Novel() {
     setNovelLoaded(false);
     setReading(Boolean(resume));
     setPageIndex(0);
+    setPdfDoc(null);
+    setPdfPage(1);
+    setPdfPages(0);
+    setPdfLoading(Boolean(novel.hasPdf));
+    setPdfError("");
     scrollTopRef.current = 0;
     pendingResumeRef.current = resume
       ? {
@@ -333,6 +355,10 @@ function Novel() {
     setSelectedNovel(null);
     setNovelLoaded(false);
     setReading(false);
+    setPdfDoc(null);
+    setPdfPage(1);
+    setPdfPages(0);
+    setPdfError("");
     setBookmarkMessage("");
     scrollTopRef.current = 0;
     pendingResumeRef.current = null;
@@ -426,6 +452,117 @@ function Novel() {
   }, []);
 
   useEffect(() => {
+    let cancelled = false;
+
+    const clearDocument = () => {
+      Promise.resolve(pdfRenderRef.current?.cancel?.()).catch(() => {});
+      pdfDocRef.current?.destroy?.();
+      pdfDocRef.current = null;
+    };
+
+    if (!reading || !selectedNovel?._id || !selectedNovel.hasPdf) {
+      clearDocument();
+      return undefined;
+    }
+
+    const load = async () => {
+      try {
+        const data = await fetchNovelPdf(selectedNovel._id);
+
+        if (cancelled) return;
+
+        const document = await pdfjsLib.getDocument({
+          data,
+          isEvalSupported: false,
+        }).promise;
+
+        if (cancelled) {
+          document.destroy();
+          return;
+        }
+
+        pdfDocRef.current = document;
+        setPdfDoc(document);
+        setPdfPages(document.numPages);
+        setPdfPage(1);
+        setPdfZoom(1);
+      } catch (err) {
+        if (!cancelled) {
+          setPdfError(err.message || "Unable to load PDF.");
+        }
+      } finally {
+        if (!cancelled) setPdfLoading(false);
+      }
+    };
+
+    load();
+
+    return () => {
+      cancelled = true;
+      clearDocument();
+    };
+  }, [reading, selectedNovel?._id, selectedNovel?.hasPdf]);
+
+  useEffect(() => {
+    if (!pdfDoc || !pdfPage || !reading) return undefined;
+
+    let cancelled = false;
+
+    const render = async () => {
+      Promise.resolve(pdfRenderRef.current?.cancel?.()).catch(() => {});
+
+      try {
+        const page = await pdfDoc.getPage(pdfPage);
+        const canvas = pdfCanvasRef.current;
+
+        if (!canvas || cancelled) return;
+
+        const viewport = page.getViewport({ scale: 1.3 * pdfZoom });
+        const ratio = Math.min(window.devicePixelRatio || 1, 2);
+
+        canvas.width = Math.floor(viewport.width * ratio);
+        canvas.height = Math.floor(viewport.height * ratio);
+        canvas.style.width = `${Math.floor(viewport.width)}px`;
+        canvas.style.height = `${Math.floor(viewport.height)}px`;
+
+        const transform = ratio === 1 ? null : [ratio, 0, 0, ratio, 0, 0];
+        const task = page.render({ canvas, viewport, transform });
+        pdfRenderRef.current = task;
+
+        await task.promise;
+      } catch (err) {
+        if (!cancelled && err?.name !== "RenderingCancelledException") {
+          setPdfError("Unable to render this PDF page.");
+        }
+      }
+    };
+
+    render();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pdfDoc, pdfPage, pdfZoom, reading]);
+
+  useEffect(() => {
+    if (!reading || !isPdfNovel) return undefined;
+
+    const blockShortcuts = (event) => {
+      if (!event.ctrlKey && !event.metaKey) return;
+
+      const key = String(event.key || "").toLowerCase();
+
+      if (["c", "v", "a", "p", "s"].includes(key)) {
+        event.preventDefault();
+      }
+    };
+
+    document.addEventListener("keydown", blockShortcuts, true);
+
+    return () => document.removeEventListener("keydown", blockShortcuts, true);
+  }, [reading, isPdfNovel]);
+
+  useEffect(() => {
     if (!selectedNovel) return;
 
     const handleKeyDown = (event) => {
@@ -490,7 +627,15 @@ function Novel() {
     : null;
 
   useEffect(() => {
-    if (!reading || !novelLoaded || !selectedNovel || !readerPages.length) return;
+    if (
+      !reading ||
+      !novelLoaded ||
+      !selectedNovel ||
+      isPdfNovel ||
+      !readerPages.length
+    ) {
+      return;
+    }
 
     const pending = pendingResumeRef.current;
 
@@ -505,7 +650,22 @@ function Novel() {
     );
 
     setPageIndex(index);
-  }, [reading, novelLoaded, selectedNovel, readerPages]);
+  }, [reading, novelLoaded, selectedNovel, isPdfNovel, readerPages]);
+
+  useEffect(() => {
+    if (!reading || !isPdfNovel || !pdfDoc) return;
+
+    const pending = pendingResumeRef.current;
+
+    if (!pending) return;
+
+    pendingResumeRef.current = null;
+    pendingScrollRef.current = null;
+
+    setPdfPage(
+      Math.max(1, Math.min((Number(pending.pageIndex) || 0) + 1, pdfPages))
+    );
+  }, [reading, isPdfNovel, pdfDoc, pdfPages]);
 
   useEffect(() => {
     if (!reading || pendingScrollRef.current === null) return;
@@ -642,8 +802,8 @@ function Novel() {
     try {
       const page = currentPage || {};
       const data = await saveBookmark(selectedNovel._id, {
-        pageIndex,
-        scrollTop: scrollTopRef.current,
+        pageIndex: isPdfNovel ? pdfPage - 1 : pageIndex,
+        scrollTop: isPdfNovel ? 0 : scrollTopRef.current,
         chapterIndex: Number.isInteger(page.chapterIndex)
           ? page.chapterIndex
           : 0,
@@ -696,6 +856,13 @@ function Novel() {
   const startReading = () => {
     setReading(true);
     setPageIndex(0);
+    setPdfPage(1);
+
+    if (isPdfNovel) {
+      setPdfLoading(true);
+      setPdfError("");
+    }
+
     scrollTopRef.current = 0;
   };
 
@@ -714,6 +881,12 @@ function Novel() {
     setPageIndex((index) => Math.min(index + 1, readerPages.length - 1));
     scrollReaderToTop();
   };
+
+  const goToPreviousPdfPage = () => setPdfPage((page) => Math.max(1, page - 1));
+  const goToNextPdfPage = () =>
+    setPdfPage((page) => Math.min(page + 1, pdfPages || page));
+  const zoomOutPdf = () => setPdfZoom((zoom) => Math.max(0.6, zoom - 0.2));
+  const zoomInPdf = () => setPdfZoom((zoom) => Math.min(2.2, zoom + 0.2));
 
   const handleCommentSubmit = async (event) => {
     event.preventDefault();
@@ -791,9 +964,9 @@ function Novel() {
           />
         </div>
 
-        <div className="mx-auto mt-6 max-w-3xl space-y-3 text-left">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="reader-category-label mr-1 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">
+        <div className="mx-auto mt-6 max-w-4xl space-y-3 text-left">
+          <div className="flex flex-nowrap items-center gap-1.5">
+            <span className="reader-category-label mr-1 shrink-0 text-[10px] font-bold uppercase tracking-[0.18em] text-slate-500">
               Category
             </span>
             {["", ...NOVEL_CATEGORIES].map((category) => (
@@ -802,7 +975,7 @@ function Novel() {
                 type="button"
                 onClick={() => setSelectedCategory(category)}
                 aria-pressed={selectedCategory === category}
-                className={`rounded-full border px-3 py-1.5 text-[11px] font-semibold transition ${
+                className={`shrink-0 whitespace-nowrap rounded-full border px-2.5 py-1 text-[10px] font-semibold transition ${
                   selectedCategory === category
                     ? "border-blue-600 bg-blue-600 text-white"
                     : "border-blue-200 bg-white/80 text-blue-700 hover:bg-blue-50"
@@ -892,7 +1065,7 @@ function Novel() {
                           <OptimizedImage
                             className="absolute inset-0"
                             imageClassName="novel-cover-img"
-                            src={getNovelCoverUrl(novel._id)}
+                            src={`${getNovelCoverUrl(novel._id)}?v=${novel.updatedAt || novel.createdAt || ""}`}
                             alt={`${novel.title} cover`}
                           />
                         )}
@@ -1027,7 +1200,7 @@ function Novel() {
                   <OptimizedImage
                     className="novel-modal-image-wrap"
                     imageClassName="novel-modal-image"
-                    src={getNovelCoverUrl(selectedNovel._id)}
+                    src={`${getNovelCoverUrl(selectedNovel._id)}?v=${selectedNovel.updatedAt || ""}`}
                     alt={`${selectedNovel.title} cover`}
                     eager
                   />
@@ -1184,7 +1357,7 @@ function Novel() {
                 </div>
               </>
             ) : (
-              <div className="novel-book">
+              <div className={isPdfNovel ? "novel-book novel-pdf-book" : "novel-book"}>
                 <div className="novel-book-topbar">
                   <button
                     type="button"
@@ -1256,62 +1429,133 @@ function Novel() {
                   </p>
                 )}
 
-                <div
-                  className="novel-book-page"
-                  ref={readerPageRef}
-                  onScroll={(event) => {
-                    scrollTopRef.current = event.currentTarget.scrollTop;
-                  }}
-                >
-                  <span className="novel-category" translate="no">{selectedNovel.category}</span>
-                  <h2 id="novel-modal-title" className="novel-book-title" translate="no">
-                    {selectedNovel.title}
-                  </h2>
+                {isPdfNovel ? (
+                  <div
+                    className="novel-pdf-reader"
+                    onContextMenu={(event) => event.preventDefault()}
+                    onDragStart={(event) => event.preventDefault()}
+                  >
+                    <div className="novel-book-page novel-pdf-stage">
+                      <span className="novel-category" translate="no">{selectedNovel.category}</span>
+                      <h2 id="novel-modal-title" className="novel-book-title" translate="no">
+                        {selectedNovel.title}
+                      </h2>
 
-                  {currentPage ? (
-                    <>
-                      {currentPage.title && (
-                        <h3 className="novel-modal-chapter" translate="no">
-                          {currentPage.title}
-                        </h3>
+                      {pdfLoading ? (
+                        <p className="novel-modal-empty">Opening PDF...</p>
+                      ) : pdfError ? (
+                        <p className="novel-pdf-error">{pdfError}</p>
+                      ) : (
+                        <canvas className="novel-pdf-canvas" ref={pdfCanvasRef} />
                       )}
-                      <div className="novel-modal-text notranslate" translate="no">
-                        {currentPage.content}
+                    </div>
+
+                    <div className="novel-pdf-controls">
+                      <button
+                        type="button"
+                        onClick={goToPreviousPdfPage}
+                        disabled={pdfPage <= 1 || pdfLoading}
+                        aria-label="Previous PDF page"
+                      >
+                        <ChevronLeft size={17} />
+                        Previous
+                      </button>
+
+                      <span className="novel-modal-page-count novel-pdf-pages">
+                        Page {pdfPage} / {pdfPages || "--"}
+                      </span>
+
+                      <button
+                        type="button"
+                        onClick={goToNextPdfPage}
+                        disabled={pdfPage >= pdfPages || pdfLoading}
+                        aria-label="Next PDF page"
+                      >
+                        Next
+                        <ChevronRight size={17} />
+                      </button>
+
+                      <div className="novel-pdf-zoom">
+                        <button
+                          type="button"
+                          onClick={zoomOutPdf}
+                          disabled={pdfZoom <= 0.6}
+                          aria-label="Zoom out"
+                        >
+                          &minus;
+                        </button>
+                        <span>{Math.round(pdfZoom * 100)}%</span>
+                        <button
+                          type="button"
+                          onClick={zoomInPdf}
+                          disabled={pdfZoom >= 2.2}
+                          aria-label="Zoom in"
+                        >
+                          +
+                        </button>
                       </div>
-                    </>
-                  ) : (
-                    <p className="novel-modal-empty">No content yet.</p>
-                  )}
-
-                  <div className="novel-book-footer">
-                    <span className="novel-modal-page-count">
-                      {readerPages.length
-                        ? `Page ${pageIndex + 1}/${readerPages.length}`
-                        : "No pages"}
-                    </span>
+                    </div>
                   </div>
-                </div>
+                ) : (
+                  <>
+                    <div
+                      className="novel-book-page"
+                      ref={readerPageRef}
+                      onScroll={(event) => {
+                        scrollTopRef.current = event.currentTarget.scrollTop;
+                      }}
+                    >
+                      <span className="novel-category" translate="no">{selectedNovel.category}</span>
+                      <h2 id="novel-modal-title" className="novel-book-title" translate="no">
+                        {selectedNovel.title}
+                      </h2>
 
-                <div className="novel-modal-nav">
-                  <button
-                    type="button"
-                    onClick={goToPreviousPage}
-                    disabled={pageIndex === 0}
-                    aria-label="Previous page"
-                  >
-                    <ChevronLeft size={17} />
-                    Previous
-                  </button>
-                  <button
-                    type="button"
-                    onClick={goToNextPage}
-                    disabled={pageIndex >= readerPages.length - 1}
-                    aria-label="Next page"
-                  >
-                    Next
-                    <ChevronRight size={17} />
-                  </button>
-                </div>
+                      {currentPage ? (
+                        <>
+                          {currentPage.title && (
+                            <h3 className="novel-modal-chapter" translate="no">
+                              {currentPage.title}
+                            </h3>
+                          )}
+                          <div className="novel-modal-text notranslate" translate="no">
+                            {currentPage.content}
+                          </div>
+                        </>
+                      ) : (
+                        <p className="novel-modal-empty">No content yet.</p>
+                      )}
+
+                      <div className="novel-book-footer">
+                        <span className="novel-modal-page-count">
+                          {readerPages.length
+                            ? `Page ${pageIndex + 1}/${readerPages.length}`
+                            : "No pages"}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="novel-modal-nav">
+                      <button
+                        type="button"
+                        onClick={goToPreviousPage}
+                        disabled={pageIndex === 0}
+                        aria-label="Previous page"
+                      >
+                        <ChevronLeft size={17} />
+                        Previous
+                      </button>
+                      <button
+                        type="button"
+                        onClick={goToNextPage}
+                        disabled={pageIndex >= readerPages.length - 1}
+                        aria-label="Next page"
+                      >
+                        Next
+                        <ChevronRight size={17} />
+                      </button>
+                    </div>
+                  </>
+                )}
               </div>
             )}
           </div>

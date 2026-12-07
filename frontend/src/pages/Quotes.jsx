@@ -16,7 +16,7 @@ const FALLBACK_IMAGES = [
   "https://images.unsplash.com/photo-1455390582262-044cdead277a?auto=format&fit=crop&w=600&q=80",
 ];
 
-const quoteText = (quote) => `“${quote.text}” — ${quote.author}`;
+const quoteText = (quote) => `“${quote.text}”`;
 
 function Quotes() {
   const [quotes, setQuotes] = useState([]);
@@ -156,7 +156,6 @@ function Quotes() {
                   <div className="quote-card-content notranslate" translate="no">
                     <QuoteIcon size={30} className="quote-card-mark" />
                     <blockquote>{quote.text}</blockquote>
-                    <p className="quote-card-author">&mdash; {quote.author}</p>
                   </div>
 
                   <div className="quote-card-actions">

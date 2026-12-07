@@ -101,6 +101,15 @@ function AboutAUA() {
   return (
     <div className="aua-about-page">
       <section className="aua-about-hero">
+        <div className="aua-hero-emblem" aria-hidden="true">
+          <img
+            src="/aua-logo.svg"
+            alt=""
+            className="aua-hero-emblem-logo"
+          />
+          <span className="aua-hero-emblem-text">AUA</span>
+        </div>
+
         <span className="aua-about-eyebrow">
           <Sparkles size={16} />
           DISCOVER AUA

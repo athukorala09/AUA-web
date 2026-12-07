@@ -155,6 +155,86 @@ export const updateNovel = async (id, novelData) => {
   });
 };
 
+export const MAX_PDF_SIZE = 50 * 1024 * 1024;
+
+export const validatePdfFile = (file) => {
+  if (!file) return "Please choose a PDF file.";
+
+  const extension = file.name.split(".").pop()?.toLowerCase();
+
+  if (file.type !== "application/pdf" && extension !== "pdf") {
+    return "Only PDF files are allowed.";
+  }
+
+  if (file.size > MAX_PDF_SIZE) {
+    return "PDF files must be 50MB or smaller.";
+  }
+
+  return "";
+};
+
+export const uploadNovelPdf = ({ id = null, novel, file, onProgress }) =>
+  new Promise((resolve, reject) => {
+    const form = new FormData();
+
+    Object.entries(novel).forEach(([key, value]) => {
+      if (["pdfFile", "pdfName", "pdfSize"].includes(key)) return;
+
+      form.append(
+        key,
+        value && typeof value === "object"
+          ? JSON.stringify(value)
+          : String(value ?? ""),
+      );
+    });
+
+    form.append("pdf", file, file.name);
+
+    const xhr = new XMLHttpRequest();
+    xhr.open(id ? "PUT" : "POST", `${API_URL}/novels${id ? `/${id}` : ""}`);
+    xhr.withCredentials = true;
+
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && onProgress) {
+        onProgress(Math.min(99, Math.round((event.loaded / event.total) * 100)));
+      }
+    };
+
+    xhr.onload = () => {
+      let data;
+
+      try {
+        data = JSON.parse(xhr.responseText);
+      } catch {
+        data = {};
+      }
+
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress?.(100);
+        resolve(data);
+      } else {
+        reject(new Error(data.message || "Unable to save novel."));
+      }
+    };
+
+    xhr.onerror = () => reject(new Error("Unable to save novel."));
+    xhr.send(form);
+  });
+
+export const fetchNovelPdf = async (novelId) => {
+  const response = await fetch(`${API_URL}/novels/${novelId}/pdf`, {
+    credentials: "include",
+    headers: { "x-novel-pdf-request": "1" },
+  });
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => ({}));
+    throw new Error(data.message || "Unable to load PDF.");
+  }
+
+  return response.arrayBuffer();
+};
+
 export const deleteNovel = async (id) => {
   return request(`/novels/${id}`, {
     method: "DELETE",

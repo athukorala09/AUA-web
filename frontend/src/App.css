@@ -1207,6 +1207,110 @@
   color: #fff;
 }
 
+.novel-pdf-reader {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.novel-pdf-reader * {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.novel-pdf-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  background: #ffffff;
+}
+
+.novel-pdf-stage .novel-category,
+.novel-pdf-stage .novel-book-title {
+  align-self: flex-start;
+}
+
+.novel-pdf-canvas {
+  display: block;
+  max-width: 100%;
+  height: auto !important;
+  margin: 0 auto 18px;
+  background: #ffffff;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.18);
+}
+
+.novel-pdf-error {
+  margin: auto;
+  color: #b91c1c;
+  font-weight: 700;
+  text-align: center;
+}
+
+.novel-pdf-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 14px 34px 20px 54px;
+  border-top: 1px solid rgba(37, 99, 235, 0.3);
+}
+
+.novel-pdf-controls button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 9px 16px;
+  border: 1px solid rgba(37, 99, 235, 0.3);
+  border-radius: 999px;
+  background: rgba(37, 99, 235, 0.12);
+  color: #1d4ed8;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.25s;
+}
+
+.novel-pdf-controls button:not(:disabled):hover {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+.novel-pdf-controls button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.novel-pdf-pages {
+  color: #3b6ea5;
+}
+
+.novel-pdf-zoom {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.novel-pdf-zoom button {
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  font-size: 18px;
+}
+
+.novel-pdf-zoom span {
+  min-width: 42px;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+  text-align: center;
+}
+
 @media (max-width: 600px) {
   .novel-book-topbar {
     padding: 18px 20px 0 30px;
@@ -1227,6 +1331,26 @@
 
   .novel-modal-reader .novel-modal-nav {
     padding: 14px 20px 18px 30px;
+  }
+
+  .novel-pdf-stage {
+    padding: 14px 20px 10px 32px;
+  }
+
+  .novel-pdf-controls {
+    gap: 8px;
+    padding: 12px 20px 18px 30px;
+  }
+
+  .novel-pdf-controls button {
+    padding: 8px 12px;
+    font-size: 12px;
+  }
+
+  .novel-pdf-zoom {
+    width: 100%;
+    justify-content: center;
+    margin-left: 0;
   }
 
   .novel-modal-reader .novel-modal-close {
@@ -1627,6 +1751,87 @@
   object-fit: cover;
   border: 1px solid #dbeafe;
   border-radius: 8px;
+}
+
+.admin-pdf-choose {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 10px 16px;
+  border: 1px dashed #93c5fd;
+  border-radius: 8px;
+  background: #eff6ff;
+  color: #1d4ed8;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: 0.25s;
+}
+
+.admin-pdf-choose:hover {
+  border-color: #2563eb;
+  background: #dbeafe;
+}
+
+.admin-pdf-input {
+  display: none;
+}
+
+.admin-pdf-status {
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid #dbeafe;
+  border-radius: 8px;
+  background: #f8fbff;
+}
+
+.admin-pdf-info {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: #64748b;
+}
+
+.admin-pdf-info strong {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  color: #0f172a;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.admin-pdf-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.admin-pdf-track {
+  flex: 1;
+  height: 6px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #dbeafe;
+}
+
+.admin-pdf-track i {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: #2563eb;
+  transition: width 0.2s;
+}
+
+.admin-pdf-progress span {
+  min-width: 36px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #2563eb;
+  text-align: right;
 }
 
 .admin-login-btn,
@@ -2602,6 +2807,38 @@ body.dark-mode .novel-book-footer .novel-modal-page-count {
   color: #94a3b8;
 }
 
+body.dark-mode .novel-pdf-stage {
+  background: #e2e8f0;
+}
+
+body.dark-mode .novel-pdf-canvas {
+  background: #ffffff;
+  box-shadow: 0 12px 32px rgba(2, 6, 23, 0.55);
+}
+
+body.dark-mode .novel-pdf-controls {
+  border-color: #334155;
+}
+
+body.dark-mode .novel-pdf-controls button {
+  border-color: #334155;
+  background: rgba(96, 165, 250, 0.12);
+  color: #93c5fd;
+}
+
+body.dark-mode .novel-pdf-controls button:not(:disabled):hover {
+  background: #2563eb;
+  color: #ffffff;
+}
+
+body.dark-mode .novel-pdf-pages {
+  color: #94a3b8;
+}
+
+body.dark-mode .novel-pdf-zoom span {
+  color: #93c5fd;
+}
+
 .feedback-page {
   display: flex;
   flex-direction: column;
@@ -3544,6 +3781,35 @@ body.dark-mode .admin-input textarea::placeholder,
 body.dark-mode .feedback-form-card .admin-input input::placeholder,
 body.dark-mode .feedback-form-card .admin-input textarea::placeholder {
   color: #64748b;
+}
+
+body.dark-mode .admin-pdf-choose {
+  border-color: #3b82f6;
+  background: #172554;
+  color: #bfdbfe;
+}
+
+body.dark-mode .admin-pdf-choose:hover {
+  border-color: #93c5fd;
+  background: #1e3a8a;
+}
+
+body.dark-mode .admin-pdf-status {
+  border-color: #334155;
+  background: #0f172a;
+}
+
+body.dark-mode .admin-pdf-info,
+body.dark-mode .admin-pdf-info strong {
+  color: #cbd5e1;
+}
+
+body.dark-mode .admin-pdf-track {
+  background: #1e3a8a;
+}
+
+body.dark-mode .admin-pdf-progress span {
+  color: #93c5fd;
 }
 
 body.dark-mode .admin-tabs,
@@ -4654,7 +4920,6 @@ body.dark-mode .aua-about-page {
   overflow: hidden;
 }
 
-.aua-about-hero::after,
 .aua-about-cta::after {
   content: "";
   position: absolute;
@@ -4667,12 +4932,60 @@ body.dark-mode .aua-about-page {
   opacity: 0.8;
 }
 
-.aua-about-hero::after {
-  width: 260px;
-  height: 260px;
-  right: 24px;
-  top: 24px;
-  opacity: 0.45;
+.aua-hero-emblem {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: clamp(6px, 1.2vw, 12px);
+  width: clamp(150px, 26vw, 240px);
+  aspect-ratio: 1;
+  margin: 0 auto 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(147, 197, 253, 0.55);
+  background: radial-gradient(
+    circle at 50% 38%,
+    #1e40af 0%,
+    #16336b 45%,
+    #0b1f3f 72%,
+    #07142b 100%
+  );
+  box-shadow:
+    0 0 60px rgba(125, 211, 252, 0.4),
+    0 0 120px rgba(37, 99, 235, 0.25),
+    inset 0 0 46px rgba(125, 211, 252, 0.18);
+  isolation: isolate;
+}
+
+.aua-hero-emblem::before {
+  content: "";
+  position: absolute;
+  inset: -14px;
+  border-radius: 50%;
+  border: 1px solid rgba(191, 219, 254, 0.35);
+  box-shadow: 0 0 30px rgba(125, 211, 252, 0.25);
+  pointer-events: none;
+}
+
+.aua-hero-emblem-logo {
+  display: block;
+  width: auto;
+  height: clamp(32px, 5.5vw, 58px);
+  object-fit: contain;
+  filter: drop-shadow(0 0 10px rgba(125, 211, 252, 0.65));
+}
+
+.aua-hero-emblem-text {
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: clamp(32px, 5.4vw, 56px);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: 0.08em;
+  color: #f0f9ff;
+  text-shadow:
+    0 0 18px rgba(125, 211, 252, 0.75),
+    0 0 40px rgba(37, 99, 235, 0.5);
 }
 
 .aua-about-hero > *,
@@ -5461,3 +5774,57 @@ body.dark-mode .aua-about-page {
   color: #f0f9ff;
 }
 
+
+.admin-category-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 2px 0;
+  margin: 4px 0 2px;
+  max-width: 100%;
+  scrollbar-width: thin;
+}
+
+.admin-category-row::-webkit-scrollbar {
+  height: 6px;
+}
+
+.admin-category-row::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 999px;
+}
+
+.admin-category-pill {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  color: #1d4ed8;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.admin-item-author {
+  margin: 0;
+  color: #64748b;
+  font-size: 13px;
+}
+
+body.dark-mode .admin-category-pill {
+  background: rgba(37, 99, 235, 0.16);
+  border-color: #334155;
+  color: #bfdbfe;
+}
+
+body.dark-mode .admin-item-author {
+  color: #94a3b8;
+}

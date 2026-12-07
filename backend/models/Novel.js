@@ -48,6 +48,18 @@ const novelSchema = new mongoose.Schema(
       type: [chapterSchema],
       default: [],
     },
+    pdfFile: {
+      type: String,
+      default: "",
+    },
+    pdfName: {
+      type: String,
+      default: "",
+    },
+    pdfSize: {
+      type: Number,
+      default: 0,
+    },
   },
   { timestamps: true, optimisticConcurrency: true }
 );

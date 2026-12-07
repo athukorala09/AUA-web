@@ -1,5 +1,5 @@
 
-import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import withTranslate from "../i18n/withTranslate";
 import {
@@ -19,6 +19,7 @@ import {
   PenLine,
   Search,
   Quote as QuoteIcon,
+  Upload,
 } from "lucide-react";
 
 import {
@@ -44,6 +45,8 @@ import {
   getFeedback,
   markFeedbackRead,
   deleteFeedback,
+  validatePdfFile,
+  uploadNovelPdf,
 } from "../api/adminApi";
 import {
   IMAGE_TYPES,
@@ -170,6 +173,81 @@ function ImageUploadField({ label, name, value, onChange }) {
   );
 }
 
+const formatPdfSize = (bytes) => {
+  const size = Number(bytes) || 0;
+
+  if (size >= 1024 * 1024) {
+    return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  return `${Math.max(1, Math.round(size / 1024))} KB`;
+};
+
+function PdfUploadField({
+  label,
+  file,
+  existingPdf,
+  progress,
+  error,
+  onSelect,
+  onRemove,
+}) {
+  const inputRef = useRef(null);
+
+  return (
+    <div className="admin-field">
+      <span>{label}</span>
+      <button
+        type="button"
+        className="admin-pdf-choose"
+        onClick={() => inputRef.current?.click()}
+      >
+        <Upload size={16} />
+        {file ? "Change PDF" : "Upload PDF"}
+      </button>
+
+      <input
+        ref={inputRef}
+        className="admin-pdf-input"
+        type="file"
+        accept="application/pdf,.pdf"
+        onChange={onSelect}
+      />
+
+      {(file || existingPdf) && (
+        <div className="admin-pdf-status">
+          <div className="admin-pdf-info">
+            <strong>{file?.name || existingPdf?.name}</strong>
+            <span>{formatPdfSize(file?.size ?? existingPdf?.size)}</span>
+            {file && (
+              <button
+                type="button"
+                className="admin-icon-btn admin-icon-btn-danger"
+                onClick={onRemove}
+                title="Remove PDF"
+                aria-label="Remove PDF"
+              >
+                <X size={14} />
+              </button>
+            )}
+          </div>
+
+          {file && typeof progress === "number" && (
+            <div className="admin-pdf-progress">
+              <div className="admin-pdf-track">
+                <i style={{ width: `${progress}%` }} />
+              </div>
+              <span>{progress}%</span>
+            </div>
+          )}
+        </div>
+      )}
+
+      {error && <p className="admin-error">{error}</p>}
+    </div>
+  );
+}
+
 function EditModal({ title, item, fields, imageField, saving, error, onClose, onSave }) {
   const [form, setForm] = useState(() => ({ ...item }));
 
@@ -290,12 +368,15 @@ function EditModal({ title, item, fields, imageField, saving, error, onClose, on
 
 const poemEditFields = [
   { name: "title", label: "Title", required: true },
+  { name: "author", label: "Author", required: true },
+  { name: "category", label: "Category", required: true },
   { name: "content", label: "Content", multiline: true, rows: 8, required: true },
 ];
 
 const novelEditFields = [
   { name: "title", label: "Title", required: true },
   { name: "author", label: "Author", required: true },
+  { name: "category", label: "Category", required: true },
   {
     name: "synopsis",
     label: "Synopsis / Intro",
@@ -313,7 +394,7 @@ const novelImageField = {
 
 const quoteEditFields = [
   { name: "text", label: "Quote Text", multiline: true, rows: 6, required: true },
-  { name: "author", label: "Author Name", required: true },
+  { name: "author", label: "Author Name" },
   { name: "category", label: "Category", required: true },
 ];
 
@@ -398,7 +479,7 @@ function PoemManager() {
       if (editingId) {
         const updated = await updatePoem(editingId, form);
         setPoems((prev) =>
-          prev.map((poem) => (poem._id === editingId ? updated : poem))
+          prev.map((poem) => (poem._id === editingId ? { ...poem, ...updated } : poem))
         );
         setNotice("Poem updated successfully.");
       } else {
@@ -476,7 +557,7 @@ function PoemManager() {
     try {
       const updated = await updatePoem(editingPoem._id, data);
       setPoems((prev) =>
-        prev.map((poem) => (poem._id === updated._id ? updated : poem))
+        prev.map((poem) => (poem._id === updated._id ? { ...poem, ...updated } : poem))
       );
       setNotice("Poem updated successfully.");
       closePopup();
@@ -624,15 +705,24 @@ function PoemManager() {
                   <div className="admin-novel-info">
                     <div className="admin-novel-text">
                       <h3 translate="no">{poem.title}</h3>
-                      <p translate="no">
-                        {poem.author} &middot; {poem.category}
-                      </p>
+                      <p className="admin-item-author" translate="no">{poem.author}</p>
+                      <div className="admin-category-row" aria-label="Categories">
+                        {String(poem.category || "")
+                          .split(",")
+                          .map((c) => c.trim())
+                          .filter(Boolean)
+                          .map((c) => (
+                            <span key={c} className="admin-category-pill" translate="no">
+                              {c}
+                            </span>
+                          ))}
+                      </div>
                       <p className="admin-item-preview" translate="no">{poem.content}</p>
                     </div>
 
                     <img
                       className="admin-novel-cover"
-                      src={getPoemImageUrl(poem._id)}
+                      src={`${getPoemImageUrl(poem._id)}?v=${poem.updatedAt || poem._id}`}
                       alt=""
                       loading="lazy"
                       decoding="async"
@@ -859,20 +949,34 @@ function QuoteManager() {
           </div>
         </label>
 
-        <div className="admin-form-row">
-          <label className="admin-field">
-            <span>Author Name</span>
-            <div className="admin-input">
-              <input
-                name="author"
-                value={form.author}
-                onChange={handleChange}
-                placeholder="Author name"
-                required
-              />
-            </div>
-          </label>
+        {editingId ? (
+          <div className="admin-form-row">
+            <label className="admin-field">
+              <span>Author Name</span>
+              <div className="admin-input">
+                <input
+                  name="author"
+                  value={form.author}
+                  onChange={handleChange}
+                  placeholder="Author name"
+                />
+              </div>
+            </label>
 
+            <label className="admin-field">
+              <span>Category</span>
+              <div className="admin-input">
+                <input
+                  name="category"
+                  value={form.category}
+                  onChange={handleChange}
+                  placeholder="e.g. Life"
+                  required
+                />
+              </div>
+            </label>
+          </div>
+        ) : (
           <label className="admin-field">
             <span>Category</span>
             <div className="admin-input">
@@ -885,7 +989,7 @@ function QuoteManager() {
               />
             </div>
           </label>
-        </div>
+        )}
 
         <label className="admin-field">
           <span>Image URL (optional)</span>
@@ -1032,6 +1136,10 @@ function NovelManager() {
   const [editingNovel, setEditingNovel] = useState(null);
   const [editingSaving, setEditingSaving] = useState(false);
   const [editingError, setEditingError] = useState("");
+  const [pdfFile, setPdfFile] = useState(null);
+  const [existingPdf, setExistingPdf] = useState(null);
+  const [pdfProgress, setPdfProgress] = useState(null);
+  const [pdfError, setPdfError] = useState("");
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -1130,6 +1238,37 @@ function NovelManager() {
   const resetForm = () => {
     setForm(emptyNovel);
     setEditingId(null);
+    setPdfFile(null);
+    setExistingPdf(null);
+    setPdfProgress(null);
+    setPdfError("");
+  };
+
+  const handlePdfSelect = (event) => {
+    const file = event.target.files?.[0];
+
+    event.target.value = "";
+
+    if (!file) return;
+
+    const message = validatePdfFile(file);
+
+    if (message) {
+      setPdfError(message);
+      setPdfFile(null);
+      setPdfProgress(null);
+      return;
+    }
+
+    setPdfError("");
+    setPdfFile(file);
+    setPdfProgress(0);
+  };
+
+  const removePdf = () => {
+    setPdfFile(null);
+    setPdfProgress(null);
+    setPdfError("");
   };
 
   const handleSubmit = async (event) => {
@@ -1139,7 +1278,24 @@ function NovelManager() {
     setNotice("");
 
     try {
-      if (editingId) {
+      if (pdfFile) {
+        const saved = await uploadNovelPdf({
+          id: editingId,
+          novel: form,
+          file: pdfFile,
+          onProgress: setPdfProgress,
+        });
+
+        setNotice(
+          editingId
+            ? "Novel updated successfully."
+            : "Novel created successfully."
+        );
+
+        if (!editingId && saved?._id) {
+          setPage(0);
+        }
+      } else if (editingId) {
         await updateNovel(editingId, form);
         setNotice("Novel updated successfully.");
       } else {
@@ -1178,6 +1334,14 @@ function NovelManager() {
           content: chapter.content || "",
         })),
       });
+      setExistingPdf(
+        full.pdfName
+          ? { name: full.pdfName, size: full.pdfSize || 0 }
+          : null
+      );
+      setPdfFile(null);
+      setPdfProgress(null);
+      setPdfError("");
     } catch (err) {
       setError(getErrorMessage(err, "Unable to load novel."));
     } finally {
@@ -1336,6 +1500,16 @@ function NovelManager() {
           onChange={handleImageChange}
         />
 
+        <PdfUploadField
+          label="Upload PDF (optional)"
+          file={pdfFile}
+          existingPdf={existingPdf}
+          progress={pdfProgress}
+          error={pdfError}
+          onSelect={handlePdfSelect}
+          onRemove={removePdf}
+        />
+
         <div className="admin-chapters">
           <div className="admin-chapters-header">
             <span>Chapters</span>
@@ -1449,9 +1623,18 @@ function NovelManager() {
                   <div className="admin-novel-info">
                     <div className="admin-novel-text">
                       <h3 translate="no">{novel.title}</h3>
-                      <p translate="no">
-                        {novel.author} &middot; {novel.category}
-                      </p>
+                      <p className="admin-item-author" translate="no">{novel.author}</p>
+                      <div className="admin-category-row" aria-label="Categories">
+                        {String(novel.category || "")
+                          .split(",")
+                          .map((c) => c.trim())
+                          .filter(Boolean)
+                          .map((c) => (
+                            <span key={c} className="admin-category-pill" translate="no">
+                              {c}
+                            </span>
+                          ))}
+                      </div>
                       <p className="admin-item-preview" translate="no">{novel.preview}</p>
                       <p className="admin-item-meta">
                         {novel.chapterCount} chapters
@@ -1461,7 +1644,7 @@ function NovelManager() {
                     {novel.hasCover && (
                       <img
                         className="admin-novel-cover"
-                        src={getNovelCoverUrl(novel._id)}
+                        src={`${getNovelCoverUrl(novel._id)}?v=${refreshKey}`}
                         alt={`${novel.title} cover`}
                         loading="lazy"
                         decoding="async"

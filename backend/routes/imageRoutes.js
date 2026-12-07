@@ -24,12 +24,17 @@ function createImageRouter(imageStorage = storage) {
 }
 
 function sendImage(res, value) {
-  // Images are compressed on upload; cache them for a day for fast revisits.
-  res.set("Cache-Control", "public, max-age=86400");
-  if (storage.isImageId(value)) return res.redirect(302, `/api/images/${value}`);
-  if (isExternalImage(value)) return res.redirect(302, value);
+  if (storage.isImageId(value)) {
+    res.set("Cache-Control", "no-store");
+    return res.redirect(302, `/api/images/${value}`);
+  }
+  if (isExternalImage(value)) {
+    res.set("Cache-Control", "no-store");
+    return res.redirect(302, value);
+  }
   if (typeof value === "string" && value.startsWith("data:")) {
     const image = parseDataUrl(value);
+    res.set("Cache-Control", "no-store");
     res.set("X-Content-Type-Options", "nosniff");
     return res.type(image.mime).send(image.buffer);
   }
